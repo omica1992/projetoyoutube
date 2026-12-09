@@ -5,8 +5,10 @@ import {
   Check,
   Film,
   Loader2,
+  Menu,
   Settings,
   Sparkles,
+  X,
 } from "lucide-react";
 import CartoonScriptCard from "./CartoonScriptCard";
 import StepStoryboard from "./StepStoryboard";
@@ -147,6 +149,7 @@ export default function CartoonStudio() {
   const [statusBanner, setStatusBanner] = useState("");
   const [errorBanner, setErrorBanner] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [openCodeKeyInput, setOpenCodeKeyInput] = useState("");
   const [geminiKeyInput, setGeminiKeyInput] = useState("");
   const [saveKeysMsg, setSaveKeysMsg] = useState("");
@@ -519,14 +522,78 @@ export default function CartoonStudio() {
     { n: 4, nome: "Vídeo", dica: "Voz, animação e MP4 prontos" },
   ];
 
+  const renderStatusChips = () => (
+    <>
+      <span className={`chip ${config ? (config.hasOpenCode ? "ok" : "ruim") : ""}`} title="IA de roteiro">
+        <i /> {config ? (config.hasOpenCode ? "IA pronta" : "IA demo") : "IA"}
+      </span>
+      <span className={`chip ${config ? (config.hasGeminiTts ? "ok" : "ruim") : ""}`} title="Voz TTS">
+        <i /> {config ? (config.hasGeminiTts ? "Voz pronta" : "Voz demo") : "Voz"}
+      </span>
+      {activeTask && (
+        <span className="chip ok" title={activeTask.detail}>
+          <i /> {activeTask.label}
+        </span>
+      )}
+      {queuedCount > 0 && <span className="chip">{queuedCount} na fila</span>}
+    </>
+  );
+
+  const renderProjectItems = (closeDrawer = false) => (
+    <div id="lista">
+      {projects.length === 0 && (
+        <div className="status-lat" style={{ padding: "8px" }}>
+          Seus projetos aparecem aqui.
+        </div>
+      )}
+      {projects.map((p) => {
+        const pronto = Boolean(p.estado?.temVideo);
+        const status = pronto
+          ? "pronto"
+          : p.storyboard
+          ? "storyboard"
+          : p.roteiro
+          ? "roteiro"
+          : "ideia";
+        const open = () => {
+          handleOpenProject(p);
+          if (closeDrawer) setSidebarOpen(false);
+        };
+        return (
+          <div
+            key={p.slug}
+            className={`item${p.slug === slug ? " ativo" : ""}`}
+            onClick={open}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") open();
+            }}
+          >
+            <b>{p.titulo}</b>
+            <small className={pronto ? "pronto" : ""}>{status}</small>
+            <button
+              type="button"
+              className="item-apagar"
+              title={`Apagar "${p.titulo}"`}
+              aria-label={`Apagar ${p.titulo}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                apagarProjeto(p);
+              }}
+            >
+              ×
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
+
   return (
     <div
       className="cartoon-page"
       style={{
-        height: "100vh",
-        display: "flex",
-        flexDirection: "column",
-        overflow: "hidden",
         background: "var(--bg)",
         color: "var(--ink)",
         fontFamily: "var(--f-txt)",
@@ -546,6 +613,15 @@ export default function CartoonStudio() {
         }
       `}</style>
       <header className="topo">
+        <button
+          type="button"
+          className="btn icone menu-mobile"
+          aria-label="Abrir meus vídeos"
+          aria-expanded={sidebarOpen}
+          onClick={() => setSidebarOpen(true)}
+        >
+          <Menu size={18} />
+        </button>
         <button className="logo" onClick={handleNewProject} aria-label="Início" style={{ border: 0, background: "transparent", padding: 0 }}>
           <Logo />
         </button>
@@ -572,20 +648,7 @@ export default function CartoonStudio() {
         </nav>
 
         <div className="direita">
-          <div className="status">
-            <span className={`chip ${config ? (config.hasOpenCode ? "ok" : "ruim") : ""}`} title="IA de roteiro">
-              <i /> {config ? (config.hasOpenCode ? "IA pronta" : "IA demo") : "IA"}
-            </span>
-            <span className={`chip ${config ? (config.hasGeminiTts ? "ok" : "ruim") : ""}`} title="Voz TTS">
-              <i /> {config ? (config.hasGeminiTts ? "Voz pronta" : "Voz demo") : "Voz"}
-            </span>
-            {activeTask && (
-              <span className="chip ok" title={activeTask.detail}>
-                <i /> {activeTask.label}
-              </span>
-            )}
-            {queuedCount > 0 && <span className="chip">{queuedCount} na fila</span>}
-          </div>
+          <div className="status">{renderStatusChips()}</div>
           <button type="button" className="btn primario" onClick={handleNewProject}>
             Novo vídeo
           </button>
@@ -602,52 +665,63 @@ export default function CartoonStudio() {
       </header>
 
       <div className="app">
+        {sidebarOpen && (
+          <div className="gaveta-wrap">
+            <aside className="gaveta" aria-label="Seus vídeos">
+              <div className="gaveta-topo">
+                <div className="rotulo">Seus vídeos</div>
+                <button
+                  type="button"
+                  className="gaveta-fechar"
+                  aria-label="Fechar menu"
+                  onClick={() => setSidebarOpen(false)}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+              <div className="gaveta-status">{renderStatusChips()}</div>
+              {renderProjectItems(true)}
+              <button
+                type="button"
+                className="btn primario"
+                onClick={() => {
+                  handleNewProject();
+                  setSidebarOpen(false);
+                }}
+              >
+                Novo vídeo
+              </button>
+              <button
+                type="button"
+                className="btn ver-tutorial meu-plano"
+                onClick={() => {
+                  setStatusBanner("Planos chegam na versão web.");
+                  setSidebarOpen(false);
+                }}
+              >
+                Meu plano
+              </button>
+              <button
+                type="button"
+                className="btn ver-tutorial"
+                onClick={apagarTudo}
+                disabled={projects.length === 0}
+              >
+                Apagar todos ({projects.length})
+              </button>
+            </aside>
+            <button
+              type="button"
+              className="gaveta-fundo"
+              aria-label="Fechar"
+              onClick={() => setSidebarOpen(false)}
+            />
+          </div>
+        )}
+
         <aside id="lateral" style={{ overflowY: "auto" }}>
           <div className="rotulo">Seus vídeos</div>
-          <div id="lista">
-            {projects.length === 0 && (
-              <div className="status-lat" style={{ padding: "8px" }}>
-                Seus projetos aparecem aqui.
-              </div>
-            )}
-            {projects.map((p) => {
-              const pronto = Boolean(p.estado?.temVideo);
-              const status = pronto
-                ? "pronto"
-                : p.storyboard
-                ? "storyboard"
-                : p.roteiro
-                ? "roteiro"
-                : "ideia";
-              return (
-                <div
-                  key={p.slug}
-                  className={`item${p.slug === slug ? " ativo" : ""}`}
-                  onClick={() => handleOpenProject(p)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") handleOpenProject(p);
-                  }}
-                >
-                  <b>{p.titulo}</b>
-                  <small className={pronto ? "pronto" : ""}>{status}</small>
-                  <button
-                    type="button"
-                    className="item-apagar"
-                    title={`Apagar "${p.titulo}"`}
-                    aria-label={`Apagar ${p.titulo}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      apagarProjeto(p);
-                    }}
-                  >
-                    ×
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+          {renderProjectItems(false)}
           <button type="button" className="btn ver-tutorial meu-plano" onClick={() => setStatusBanner("Planos chegam na versão web.")}>
             Meu plano
           </button>
@@ -663,6 +737,19 @@ export default function CartoonStudio() {
         </aside>
 
         <main>
+          <nav className="etapas-mobile" aria-label="Progresso do vídeo">
+            {steps.map((s, i) => (
+              <React.Fragment key={s.n}>
+                <div className={`etapa${etapaNum === s.n ? " on" : ""}${etapaNum > s.n ? " feita" : ""}`}>
+                  <span className="n">
+                    {etapaNum > s.n ? <Check size={11} strokeWidth={3.5} /> : s.n}
+                  </span>
+                  <span className="t">{s.nome}</span>
+                </div>
+                {i < steps.length - 1 && <span className={`liga${etapaNum > s.n ? " feita" : ""}`} />}
+              </React.Fragment>
+            ))}
+          </nav>
           <div id="conversa" ref={conversaRef}>
             {!roteiro && (
               <div className="msg">

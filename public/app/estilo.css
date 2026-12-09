@@ -352,7 +352,7 @@ video { width: 100%; max-width: 340px; border-radius: 14px; display: block; back
 .est-linha .caminho-curto { word-break: break-all; color: #7FB0FF }
 .est-linha .btn { padding: 6px 12px; font-size: 12px }
 @media (max-width: 1250px) { .etapa .t { display: none } .etapa { padding: 4px } .liga { width: 18px } }
-@media (max-width: 980px) { .etapas { visibility: hidden } }
+@media (max-width: 1040px) { #lateral { width: 220px } .topo { gap: 12px; padding: 0 14px } }
 
 .chip-ia { cursor: pointer }
 .topo .direita #btnConfig { margin-left: 2px }
@@ -501,3 +501,92 @@ video { width: 100%; max-width: 340px; border-radius: 14px; display: block; back
 /* gorro de Natal no C da logo (só com a classe natal no <html>, até 06/01) */
 .lc{position:relative;display:inline-block}
 .natal .lc::before{content:'';position:absolute;left:-.17em;top:-.44em;width:.92em;height:.8em;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2044%2038%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%2360A5FA%22/%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%231E40AF%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath%20d%3D%22M7%2027C8%2015%2016%205%2028%205C35%205%2039%2010%2039%2016C35%2012.5%2031%2012%2028%2013.5C30%2018%2031%2023%2032%2027Z%22%20fill%3D%22url%28%23g%29%22/%3E%3Cpath%20d%3D%22M27%206C33%206%2037%209.5%2038%2014%22%20stroke%3D%22%23A5C8FF%22%20stroke-width%3D%221.4%22%20fill%3D%22none%22%20opacity%3D%22.55%22/%3E%3Crect%20x%3D%223%22%20y%3D%2224.5%22%20width%3D%2233%22%20height%3D%229%22%20rx%3D%224.5%22%20fill%3D%22%23EEF4FF%22/%3E%3Ccircle%20cx%3D%2239%22%20cy%3D%2216.5%22%20r%3D%224.6%22%20fill%3D%22%23FFFFFF%22/%3E%3C/svg%3E") no-repeat center/contain;transform:rotate(-16deg);pointer-events:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}
+
+/* ---------- layout base da página + controles exclusivos do mobile ---------- */
+.cartoon-page { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden }
+.topo .btn.icone.menu-mobile { display: none }
+.gaveta-wrap { display: none }
+.etapas-mobile { display: none }
+
+@media (max-width: 860px) {
+  html, body { height: auto; min-height: 100dvh; overflow-x: hidden; overflow-y: auto }
+  body { display: block }
+  .cartoon-page { height: auto; min-height: 100dvh; overflow: visible }
+
+  .topo { position: sticky; top: 0; height: 56px; gap: 10px; padding: 0 12px; z-index: 20 }
+  .topo .logo { font-size: 19px }
+  .topo .etapas { display: none }
+  .topo .status { display: none }
+  .topo .direita { gap: 6px; margin-left: auto }
+  .topo .btn.primario { padding: 8px 12px; font-size: 12.5px }
+  .topo .btn.primario::after { content: none }
+  .topo .btn.icone { padding: 8px; margin-right: 0 }
+  .topo .btn.icone.menu-mobile { display: inline-grid }
+
+  .etapas-mobile {
+    position: sticky; top: 56px; z-index: 15;
+    display: flex; align-items: center; justify-content: center; gap: 3px;
+    padding: 7px 10px; overflow-x: auto;
+    background: rgba(10,10,10,.94); backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--line);
+    scrollbar-width: none;
+  }
+  .etapas-mobile::-webkit-scrollbar { display: none }
+  .etapas-mobile .etapa { flex: none; gap: 5px; padding: 4px 6px; font-size: 11.5px }
+  .etapas-mobile .etapa .n { width: 19px; height: 19px; font-size: 10px }
+  .etapas-mobile .etapa .t { display: inline }
+  .etapas-mobile .liga { width: 8px; flex: none }
+
+  .app { display: block; flex: none }
+  #lateral { display: none }
+
+  .gaveta-wrap { position: fixed; inset: 0; z-index: 40; display: flex }
+  .gaveta {
+    width: min(84vw, 320px); height: 100%; background: var(--bg);
+    border-right: 1px solid var(--line2); padding: 16px 14px;
+    display: flex; flex-direction: column; gap: 10px; overflow-y: auto;
+    box-shadow: 24px 0 60px -30px #000; animation: gavetaEntra .2s ease both;
+  }
+  @keyframes gavetaEntra { from { transform: translateX(-100%) } }
+  .gaveta-topo { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+  .gaveta-fechar { background: transparent; border: 1px solid var(--line); color: var(--soft); border-radius: 10px; width: 32px; height: 32px; display: inline-grid; place-items: center; cursor: pointer }
+  .gaveta-status { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 4px }
+  .gaveta #lista { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 2px }
+  .gaveta .item b { white-space: normal; line-height: 1.35 }
+  .gaveta .item .item-apagar { display: inline-flex }
+  .gaveta .ver-tutorial { width: 100%; margin: 4px 0 0 }
+  .gaveta-fundo { flex: 1; border: 0; background: rgba(0,0,0,.62); backdrop-filter: blur(3px); cursor: pointer }
+
+  main { display: flex; flex-direction: column; min-width: 0; width: 100% }
+  #conversa { padding: 14px 12px 18px; gap: 14px; overflow: visible }
+  .msg.eu .bolha { max-width: 90% }
+  .cartao { padding: 16px 14px; border-radius: 14px }
+  .cartao h2 { font-size: 19px }
+  .boasvindas { padding: 14px 2px 8px }
+  .logo-hero { font-size: clamp(42px, 12vw, 60px); margin-bottom: 16px }
+  .boasvindas h1 { font-size: 26px }
+  .boasvindas .lead { font-size: 14.5px; margin-top: 12px }
+  .sugestoes { margin-top: 18px; gap: 8px }
+  .sugestoes button { font-size: 12.5px; padding: 8px 13px; max-width: 100%; white-space: normal; text-align: left }
+
+  #compositor { padding: 10px 12px 14px; position: static; background: var(--bg); border-top: 1px solid var(--line2) }
+  #compositor .caixa { padding: 10px; border-radius: 16px }
+  #compositor .linha { flex-direction: column; align-items: stretch; gap: 10px }
+  #compositor .opcoes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100% }
+  #compositor .opcoes label { flex-direction: column; align-items: stretch; gap: 4px; width: 100%; min-width: 0 }
+  #compositor .opcoes label:last-child { grid-column: 1 / -1 }
+  #compositor .opcoes select { width: 100%; max-width: none; min-width: 0 }
+  #compositor .botoes { margin-left: 0; width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; flex-wrap: initial }
+  #compositor .botoes .btn { width: 100%; min-width: 0; padding: 10px 10px; font-size: 12.5px; white-space: normal; text-align: center }
+  #compositor .botoes .btn.primario { grid-column: 1 / -1 }
+
+  .ideias { grid-template-columns: 1fr }
+  .planos { grid-template-columns: 1fr }
+  .video-linha { flex-direction: column; gap: 14px }
+  video { max-width: 100% }
+  .acoes { margin-top: 14px }
+  .acoes .btn { flex: 1 1 140px; min-width: 0; padding: 11px 14px; white-space: normal; text-align: center }
+  .aviso { left: 12px; right: 12px; bottom: 12px; max-width: none }
+  .janela { padding: 20px; border-radius: 16px }
+  .janela h2 { font-size: 20px }
+}

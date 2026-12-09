@@ -121,7 +121,7 @@ export default function StepStoryboard({
               Ajuste câmeras, iluminação, atividades 3D e modelos do elenco em cada plano.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={generateThumbnails}
@@ -250,12 +250,12 @@ export default function StepStoryboard({
               key={ator.id}
               className="rounded-xl border border-white/[0.07] bg-black/35 p-3.5 text-xs"
             >
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <input
                   type="text"
                   value={ator.nome}
                   onChange={(e) => updateActor(idx, { nome: e.target.value })}
-                  className="studio-input w-36 rounded-lg px-2.5 py-1 font-semibold"
+                  className="studio-input min-w-0 flex-1 rounded-lg px-2.5 py-1 font-semibold sm:w-36 sm:flex-none"
                 />
                 <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-indigo-500/35 bg-indigo-500/15 px-2.5 py-1 text-[11px] font-medium text-indigo-200 transition hover:bg-indigo-500/25">
                   <Upload className="h-3 w-3" />
