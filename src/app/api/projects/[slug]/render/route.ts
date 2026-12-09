@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { spawn } from "child_process";
 import fs from "fs/promises";
 import path from "path";
-import { getProject, readMedia, saveProject } from "@/lib/storage";
+import { getProject, saveProject } from "@/lib/storage";
 import { buildRenderScript } from "@/lib/renderScript";
 
 export const runtime = "nodejs";
@@ -12,7 +12,10 @@ const PROJECT_ROOT = process.cwd();
 const ENGINE_DIR = path.join(PROJECT_ROOT, "engine");
 const PROJECTS_DIR = path.join(PROJECT_ROOT, ".data", "projects");
 
-// Um render por vez: o motor abre um Chrome headless e usa a GPU.
+/** Servidor do usuário que executa o motor (Chrome headless + ffmpeg). */
+const RENDER_WORKER_URL = process.env.RENDER_WORKER_URL || "";
+
+// Um render por vez no modo local: o motor abre um Chrome headless e usa a GPU.
 let busy = false;
 
 function runEngine(outPath: string, slug: string, w: number, h: number, fps: number): Promise<void> {
@@ -32,7 +35,11 @@ function runEngine(outPath: string, slug: string, w: number, h: number, fps: num
   });
 }
 
-/** Renderiza o MP4 do projeto com o motor 3D (Chrome headless + ffmpeg). */
+/**
+ * Renderiza o MP4 do projeto.
+ * - Com RENDER_WORKER_URL: despacha para o worker do servidor (nuvem).
+ * - Sem: roda o motor localmente (máquina com Chrome + ffmpeg).
+ */
 export async function POST(
   req: NextRequest,
   context: { params: Promise<{ slug: string }> }
@@ -49,8 +56,37 @@ export async function POST(
     return NextResponse.json({ error: "O projeto ainda não tem roteiro." }, { status: 400 });
   }
 
-  // O motor (Chrome headless + ffmpeg + assets locais) não existe na Vercel.
-  if (process.env.VERCEL) {
+  const body = (await req.json().catch(() => ({}))) as { largura?: number; altura?: number; fps?: number };
+
+  // --- modo nuvem: delega para o worker do servidor ---
+  if (RENDER_WORKER_URL) {
+    try {
+      const r = await fetch(`${RENDER_WORKER_URL}/render`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slug }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok && r.status !== 202) {
+        throw new Error(data.error || `Worker respondeu HTTP ${r.status}.`);
+      }
+      return NextResponse.json({
+        ok: true,
+        remoto: true,
+        status: data.status,
+        started: data.started,
+        mensagem: "Render enfileirado no servidor. Acompanhe em GET /api/projects/[slug]/render.",
+      });
+    } catch (err) {
+      return NextResponse.json(
+        { error: err instanceof Error ? err.message : "Falha ao acionar o servidor de render." },
+        { status: 502 }
+      );
+    }
+  }
+
+  // --- modo local ---
+  if (process.env.VERCEL && !RENDER_WORKER_URL) {
     return NextResponse.json(
       {
         error:
@@ -77,7 +113,6 @@ export async function POST(
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(path.join(dir, "script.json"), JSON.stringify(script, null, 2));
 
-    const body = (await req.json().catch(() => ({}))) as { largura?: number; altura?: number; fps?: number };
     const w = Math.min(1080, Math.max(360, body.largura || 1080));
     const h = Math.round((w * 1920) / 1080);
     const fps = Math.min(30, Math.max(24, body.fps || 30));
@@ -115,19 +150,34 @@ export async function POST(
   }
 }
 
-/** Diagnóstico: o motor consegue rodar nesta máquina? */
+/**
+ * GET: status do render.
+ * - Nuvem: repassa o status do worker.
+ * - Local: diagnóstico do motor nesta máquina.
+ */
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ slug: string }> }
 ) {
   const { slug } = await context.params;
+
+  if (RENDER_WORKER_URL) {
+    try {
+      const r = await fetch(`${RENDER_WORKER_URL}/render/${encodeURIComponent(slug)}`);
+      const data = await r.json().catch(() => ({}));
+      return NextResponse.json(data, { status: r.ok ? 200 : 404 });
+    } catch {
+      return NextResponse.json({ error: "Servidor de render inacessível." }, { status: 502 });
+    }
+  }
+
   const project = await getProject(slug);
   if (!project) {
     return NextResponse.json({ error: "Projeto não encontrado." }, { status: 404 });
   }
 
   const script = buildRenderScript(project);
-  const voice = await readMedia(slug, "voz.wav");
+  const voice = await readMediaLocal(slug, "voz.wav");
 
   return NextResponse.json({
     slug,
@@ -139,4 +189,12 @@ export async function GET(
     temNarracao: Boolean(voice),
     engine: ENGINE_DIR,
   });
+}
+
+async function readMediaLocal(slug: string, fileName: string): Promise<Buffer | null> {
+  try {
+    return await fs.readFile(path.join(PROJECTS_DIR, slug, fileName));
+  } catch {
+    return null;
+  }
 }

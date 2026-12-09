@@ -89,7 +89,8 @@ function serveProjectScript(slug) {
   const browser = await puppeteer.launch({
     executablePath: CHROME,
     headless: true,
-    args: [ANGLE, '--enable-gpu', '--ignore-gpu-blocklist', '--allow-file-access-from-files', '--use-gl=angle'],
+    args: [ANGLE, '--enable-gpu', '--ignore-gpu-blocklist', '--allow-file-access-from-files', '--use-gl=angle',
+      ...(process.getuid?.() === 0 ? ['--no-sandbox', '--disable-setuid-sandbox'] : [])],
   });
   const page = await browser.newPage();
   page.on('pageerror', (e) => console.log('PAGE ERROR', e.message));
