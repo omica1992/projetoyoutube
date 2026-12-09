@@ -27,13 +27,25 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Projeto não encontrado." }, { status: 404 });
     }
 
+    const frasesRoteiro = project.roteiro?.frases || [];
     const frases =
       Array.isArray(body.frases) && body.frases.length
         ? body.frases.map((f) => String(f).trim()).filter(Boolean)
-        : project.roteiro?.frases || [];
+        : frasesRoteiro;
 
     if (!frases.length) {
       return NextResponse.json({ error: "O roteiro não possui frases para narrar." }, { status: 400 });
+    }
+
+    // Guarda: nunca gravar tempos menores que o roteiro do projeto — um teste
+    // com 1 frase apagaria os timings das 8 frases reais (aconteceu no ar).
+    if (frasesRoteiro.length > 0 && frases.length < frasesRoteiro.length) {
+      return NextResponse.json(
+        {
+          error: `Recusado: a narração pedida tem ${frases.length} frase(s) mas o roteiro tem ${frasesRoteiro.length}. Passe todas as frases (ou nenhuma para usar o roteiro).`,
+        },
+        { status: 400 }
+      );
     }
 
     const voz: GeminiVoiceId = VALID_VOICES.has(body.voz as GeminiVoiceId)
