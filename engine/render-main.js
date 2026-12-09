@@ -124,6 +124,48 @@ setLook(LOOK);
 // ---------- ambiente ----------
 const OFFICE = buildOffice(scene, { chao: 0 });
 const FLOOR = 0;
+
+// ---------- props 3D do projeto (GLBs CC0 do Mint) ----------
+// O roteiro carrega modelosCustom: [{ nome, glbUrl, onde }]; o motor baixa
+// cada GLB e posiciona na cena conforme "onde" (centro/fundo/esquerda/direita).
+const PROPS = SCRIPT.props || [];
+const PROP_POS = {
+  centro: [0, 0, -2.2],
+  fundo: [0, 0, -5.5],
+  esquerda: [-3.2, 0, -3.5],
+  direita: [3.2, 0, -3.5],
+  mesa: [0, 0.78, -2.0],
+};
+const PROPS_PRONTOS = [];
+try {
+  if (PROPS.length) {
+    const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+    const loader = new GLTFLoader();
+    for (const p of PROPS) {
+      try {
+        const gltf = await loader.loadAsync(p.glbUrl);
+        const obj = gltf.scene;
+        // normaliza altura para ~0.8m e centraliza no chão
+        const box = new THREE.Box3().setFromObject(obj);
+        const h = box.max.y - box.min.y || 1;
+        const k = Math.min(0.85 / h, 1.6);
+        obj.scale.setScalar(k);
+        obj.updateMatrixWorld(true);
+        const box2 = new THREE.Box3().setFromObject(obj);
+        const c = box2.getCenter(new THREE.Vector3());
+        const [px, py, pz] = PROP_POS[p.onde || 'fundo'] || PROP_POS.fundo;
+        obj.position.set(px - c.x * k, py - box2.min.y * k, pz - c.z * k);
+        obj.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+        scene.add(obj);
+        PROPS_PRONTOS.push({ nome: p.nome, obj });
+      } catch (e) {
+        console.log('prop falhou:', p.nome, String(e.message || e).slice(0, 80));
+      }
+    }
+  }
+} catch (e) {
+  console.log('props: erro no carregamento', String(e.message || e).slice(0, 80));
+}
 for (const c of CAST) { c.root.position.set(0, FLOOR, 0); c.root.rotation.order = 'YXZ'; }
 
 function resetScene() {

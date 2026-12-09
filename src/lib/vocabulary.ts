@@ -467,6 +467,9 @@ export interface CustomModel3D {
   onde: OndeId;
   lugar?: string;
   partes: PrimitivePart[];
+  /** GLB CC0 externo (Mint.gg) que substitui as partes procedurais. */
+  glbUrl?: string;
+  fonte?: string;
 }
 
 export const FENOMENO_TIPOS = [
