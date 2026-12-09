@@ -138,7 +138,22 @@ function place(c, x, z, ry = 0, y) {
   c.root.position.set(x, y ?? FLOOR, z);
   c.root.updateMatrixWorld(true);
 }
-function idle(c, t) { try { SR.clipAt(c, 'idle', t + c.phase * 3); } catch {} }
+// Micro-movimento contínuo (estilo RicksClips): respiração, peso balançando,
+// cabeça em deriva — determinístico a partir de t, então stills e export batem.
+function microMotion(c, t) {
+  const p = c.phase || 0;
+  const resp = Math.sin((t * (Math.PI * 2)) / 3.6 + p) * 0.006;             // ciclo 3.6 s
+  const peso = Math.sin((t * Math.PI * 2) / 5.3 + p * 1.7) * 0.004
+             + Math.sin((t * Math.PI * 2) / 2.3 + p * 2.9) * 0.002;         // dois períodos
+  const cabeca = Math.sin((t * Math.PI * 2) / 7.1 + p * 3.1) * 0.02;        // deriva lenta
+  const spine = c.bone?.('Spine1'), head = c.bone?.('Head');
+  if (spine) spine.position.y += resp + peso;
+  if (head) head.rotation.y += cabeca * 0.5;
+}
+function idle(c, t) {
+  try { SR.clipAt(c, 'idle', t + c.phase * 3); } catch {}
+  try { microMotion(c, t); } catch {}
+}
 let focus = V(0, 1.2, 0);
 function look(p, tg, fov = 45, roll = 0) {
   camera.position.copy(p);

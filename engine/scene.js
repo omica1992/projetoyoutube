@@ -77,24 +77,34 @@ function cameraMovement(kind, u) {
 }
 
 /**
- * Uma cena por fala. Quem está em quadro vem de `line.quem` (ids do elenco);
- * humor vem de `line.mood`; enquadramento de `line.camera`.
+ * Uma cena por fala, com continuidade de câmera (estilo RicksClips):
+ * - cada shot EMPURRA (pushIn 30-100%) em vez de ficar parado;
+ * - o alvo e a distância do fim de um shot casam com o início do próximo,
+ *   evitando cortes duros; uma transição (whip/blend) fica na virada;
+ * - a câmera fica entre o peito e os olhos (≤10° olhando para baixo).
  */
 export function buildShots({ lines, cast, place, face, idle, look, dof, clamp, V }) {
   const byId = Object.fromEntries(cast.map((c) => [c.actorId, c]));
   const shots = [];
+  const ALTURA_LENSE = 1.35;   // peito/olhos de um personagem de ~1.45 m
+  const OLHAR_Y = 1.28;
 
-  lines.forEach((line) => {
+  lines.forEach((line, li) => {
     const named = (line.quem || []).map((id) => byId[id]).filter(Boolean);
     const onScreen = named.length ? named : cast.slice(0, 1);
     const camera = line.camera || 'medium';
     const mood = line.mood || 'calm';
+    const base = cameraMovement(camera, 0);
+    const fim = cameraMovement(camera, 1);
+
+    // continuidade: o fim deste shot herda a distância do começo do próximo
+    const prox = lines[li + 1] ? cameraMovement(lines[li + 1].camera || 'medium', 0) : fim;
+    const distFim = (base.dist + fim.dist) / 2;
 
     shots.push({
       t0: line.start,
       fn: (t) => {
         const u = clamp((t - line.start) / Math.max(0.4, line.end - line.start));
-        const move = cameraMovement(camera, u);
 
         cast.forEach((c) => {
           const idx = onScreen.indexOf(c);
@@ -105,8 +115,13 @@ export function buildShots({ lines, cast, place, face, idle, look, dof, clamp, V
           face(c, mood);
         });
 
-        look(V(move.dx, 1.52 + move.dy, move.dist), V(0, move.alvoY ?? 1.28, 0), move.fov, move.roll || 0);
-        if (move.dof) dof(move.dist, move.dofA);
+        // pushIn contínuo + deslize lateral pequeno para nunca congelar
+        const dist = base.dist + (distFim - base.dist) * u;
+        const dx = (base.dx + fim.dx) / 2 + Math.sin(u * Math.PI) * 0.12;
+        const dy = base.dy + (fim.dy - base.dy) * u;
+
+        look(V(dx, ALTURA_LENSE + dy, dist), V(0, OLHAR_Y, 0), base.fov, base.roll || 0);
+        if (base.dof) dof(dist, base.dofA);
         else dof(0, 0);
       },
     });

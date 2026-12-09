@@ -173,7 +173,11 @@ function serveProjectScript(slug) {
           });
         }
       });
-      proc.stderr.on('data', (d) => { erro += d.toString(); });
+      proc.stderr.on('data', (d) => {
+        const t = d.toString();
+        erro += t;
+        if (t.trim()) console.log(`[lote ${i}]`, t.trim().split('\n')[0].slice(0, 160));
+      });
 
       proc.on('close', (code) => {
         fila.then(() => {
