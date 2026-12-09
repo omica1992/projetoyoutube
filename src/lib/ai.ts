@@ -46,7 +46,9 @@ import {
   Shot,
   Storyboard,
   RECEITAS_BEAST,
+  FactoVerificado,
 } from "./vocabulary";
+import { extrairClaims, verificarFatos } from "./factCheck";
 
 export const OPENCODE_PRESETS = [
   {
@@ -851,6 +853,21 @@ async function generateScriptImpl(
       modelUsed
     );
 
+    // Passo 5 — verificação de fatos na web (só roteiros com números; silencioso
+    // se não houver chave TAVILY_API_KEY e o DDG falhar).
+    let fatosVerificados: FactoVerificado[] | undefined;
+    try {
+      const claims = extrairClaims(frasesCalibradas);
+      if (claims.length) {
+        onProgress?.(4, 4, "4/4 · Verificando fatos científicos na web...");
+        fatosVerificados = await verificarFatos(claims, (prompt, sys) =>
+          callOpenCodeChat(prompt, sys, modelUsed, 0.2).then((r) => r.content)
+        );
+      }
+    } catch {
+      // verificação é best-effort; nunca quebra a geração
+    }
+
     return {
       roteiro: {
         titulo,
@@ -858,6 +875,7 @@ async function generateScriptImpl(
         formato: formatoEfetivo,
         plano,
         ganchoNota: nota,
+        ...(fatosVerificados?.length ? { fatosVerificados } : {}),
       },
       provider: `OpenCode Go (${modelUsed} · 4 passadas)`,
       isDemo: false,

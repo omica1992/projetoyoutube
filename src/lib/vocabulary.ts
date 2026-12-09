@@ -530,6 +530,8 @@ export interface Storyboard {
   cenarioCustom?: string;
   lugares?: LugarDef[];
   modelosCustom?: CustomModel3D[];
+  /** Props GLB CC0 carregados direto pelo motor (motor: SCRIPT.props). */
+  props?: Array<{ nome: string; glbUrl: string; onde: string }>;
   fenomenos?: Fenomeno3D[];
   clima: ClimaId;
   estiloVisual: EstiloVisualId;
@@ -549,12 +551,22 @@ export interface ScriptPlan {
   desfecho: string;
 }
 
+export interface FactoVerificado {
+  claim: string;
+  numero: string;
+  verdicto: "correto" | "corrigido" | "inverificado";
+  correcao?: string;
+  fonte?: string;
+}
+
 export interface ScriptData {
   titulo: string;
   frases: string[];
   formato?: FormatoId;
   plano?: ScriptPlan;
   ganchoNota?: number;
+  /** Checagem científica dos números do roteiro (best-effort na web). */
+  fatosVerificados?: FactoVerificado[];
 }
 
 export interface WordTiming {
