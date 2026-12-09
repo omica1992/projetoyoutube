@@ -296,17 +296,30 @@ async function callOpenCodeChat(
 function extractJsonObject<T>(raw: string): T {
   const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
   const text = (fenced ? fenced[1] : raw).trim();
-  const firstBrace = text.indexOf("{");
-  const lastBrace = text.lastIndexOf("}");
-  if (firstBrace >= 0 && lastBrace > firstBrace) {
-    return JSON.parse(text.slice(firstBrace, lastBrace + 1)) as T;
+
+  // A OpenCode responde 200 com texto de erro ("An error occurred...") quando
+  // bate rate limit ou o modelo falha. Falha cedo com a causa real.
+  if (/^an error occurred/i.test(text) || /an error o[^a-z]/i.test(text.slice(0, 20))) {
+    throw new Error(`OpenCode Go retornou um erro em vez de JSON: ${text.slice(0, 180)}`);
   }
-  const firstArr = text.indexOf("[");
-  const lastArr = text.lastIndexOf("]");
-  if (firstArr >= 0 && lastArr > firstArr) {
-    return JSON.parse(text.slice(firstArr, lastArr + 1)) as T;
+
+  try {
+    const firstBrace = text.indexOf("{");
+    const lastBrace = text.lastIndexOf("}");
+    if (firstBrace >= 0 && lastBrace > firstBrace) {
+      return JSON.parse(text.slice(firstBrace, lastBrace + 1)) as T;
+    }
+    const firstArr = text.indexOf("[");
+    const lastArr = text.lastIndexOf("]");
+    if (firstArr >= 0 && lastArr > firstArr) {
+      return JSON.parse(text.slice(firstArr, lastArr + 1)) as T;
+    }
+    return JSON.parse(text) as T;
+  } catch (err) {
+    throw new Error(
+      `A IA respondeu algo que não é JSON (começa com: "${text.slice(0, 60)}…"). Tentar de novo costuma resolver.`
+    );
   }
-  return JSON.parse(text) as T;
 }
 
 function pick<T extends string>(val: unknown, allowed: readonly T[], fallback: T): T {
@@ -1526,10 +1539,13 @@ async function generateStoryboardImpl(
       "Você é diretor de fotografia e storyboard 3D. Use ESTRITAMENTE os valores permitidos do vocabulário. Responda APENAS com JSON válido.";
 
     onProgress?.(1, 5, "1/5 · Projetando locações 3D, modelos procedurais e fenômenos...");
-    const [lugaresIA, modelosIA, fenomenosIA] = await Promise.all([
-      projetarLugaresIA(titulo, frases, cenarioCustom, model),
-      modelarObjetosIA(titulo, frases, cenarioCustom, model),
-      projetarFenomenosIA(titulo, frases, model),
+    // Sequencial com pausa curta: as 3 chamadas em paralelo batiam o rate limit
+    // do OpenCode Go e a resposta voltava como texto de erro (não JSON).
+    const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const lugaresIA = await projetarLugaresIA(titulo, frases, cenarioCustom, model);
+    const [modelosIA, fenomenosIA] = await Promise.all([
+      espera(600).then(() => modelarObjetosIA(titulo, frases, cenarioCustom, model)),
+      espera(1200).then(() => projetarFenomenosIA(titulo, frases, model)),
     ]);
 
     onProgress?.(2, 5, "2/5 · Montando elenco 3D e storyboard base...");
