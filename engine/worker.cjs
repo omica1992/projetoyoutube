@@ -139,7 +139,9 @@ async function doRender(slug) {
 
     st.status = 'renderizando';
     await new Promise((resolve, reject) => {
-      const args = ['render.cjs', path.join(OUT_ROOT, slug, 'video.mp4'), '1080', '1920', '30', '--proj=' + slug];
+      const largura = process.env.RENDER_WIDTH || '540';
+      const fps = process.env.RENDER_FPS || '30';
+      const args = ['render.cjs', path.join(OUT_ROOT, slug, 'video.mp4'), largura, String(Math.round((largura * 1920) / 1080)), fps, '--proj=' + slug, '--jobs=3'];
       // o render.cjs busca script.json via HTTP no servidor local; rodamos com
       // --proj apontando pro slug e deixamos o http server interno servir.
       const proc = spawn('node', args, { cwd: __dirname, env: { ...process.env, RENDER_LOCAL_ONLY: '1' } });

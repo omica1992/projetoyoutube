@@ -244,28 +244,41 @@ export async function synthesizeNarration(
 
   let providerLabel = useGemini ? `Google AI Studio (${getGeminiTtsModel()} · ${voz})` : "Modo Demonstração (áudio guia)";
 
-  for (let i = 0; i < frases.length; i++) {
+  // Sintetiza em lotes paralelos: serial demora ~7s por frase e estoura o
+// limite de 60s da Vercel Hobby em roteiros com 8+ frases.
+const pcmList: (Int16Array | null)[] = [];
+const LOTE = 4;
+for (let base = 0; base < frases.length; base += LOTE) {
+  const pedacos = frases.slice(base, base + LOTE).map((f) => f.trim());
+  const resultados = await Promise.all(
+    pedacos.map(async (texto, j) => {
+      const idx = base + j;
+      if (!texto) return null;
+      if (!useGemini) return synthesizeDemoPhrase(texto);
+      try {
+        return await synthesizeGeminiPhrase(texto, voz);
+      } catch (err) {
+        if (idx === 0) throw err;
+        return null; // fallback por frase abaixo
+      }
+    })
+  );
+  for (let j = 0; j < pedacos.length; j++) {
+    const idx = base + j;
+    const pcm = resultados[j] ?? (useGemini && idx !== 0 ? synthesizeDemoPhrase(pedacos[j]) : null);
+    pcmList[idx] = pcm;
+  }
+}
+
+for (let i = 0; i < frases.length; i++) {
     const texto = frases[i].trim();
     if (!texto) continue;
 
-    let pcm: Int16Array;
-    if (useGemini) {
-      try {
-        pcm = await synthesizeGeminiPhrase(texto, voz);
-      } catch (err) {
-        if (i === 0) {
-          throw err;
-        }
-        pcm = synthesizeDemoPhrase(texto);
-        providerLabel = `${providerLabel} (fallback parcial)`;
-      }
-    } else {
-      pcm = synthesizeDemoPhrase(texto);
-    }
-
-    const s = Number((cursorSamples / SAMPLE_RATE).toFixed(3));
+    const pcm = pcmList[i];
+    if (!pcm) continue;
     chunks.push(pcm);
     cursorSamples += pcm.length;
+    const s = Number(((cursorSamples - pcm.length) / SAMPLE_RATE).toFixed(3));
     const e = Number((cursorSamples / SAMPLE_RATE).toFixed(3));
 
     phraseTimings.push({

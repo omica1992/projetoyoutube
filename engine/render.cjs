@@ -89,8 +89,15 @@ function serveProjectScript(slug) {
   const browser = await puppeteer.launch({
     executablePath: CHROME,
     headless: true,
-    args: [ANGLE, '--enable-gpu', '--ignore-gpu-blocklist', '--allow-file-access-from-files', '--use-gl=angle',
-      ...(process.getuid?.() === 0 ? ['--no-sandbox', '--disable-setuid-sandbox'] : [])],
+    args: [
+      '--headless=new',
+      '--enable-unsafe-swiftshader',
+      '--enable-features=Vulkan',
+      '--use-angle=swiftshader',
+      '--allow-file-access-from-files',
+      ...(!process.env.DISPLAY ? [] : []),
+      ...(process.getuid?.() === 0 ? ['--no-sandbox', '--disable-setuid-sandbox'] : []),
+    ],
   });
   const page = await browser.newPage();
   page.on('pageerror', (e) => console.log('PAGE ERROR', e.message));
@@ -98,7 +105,7 @@ function serveProjectScript(slug) {
 
   const query = `w=${W}&h=${H}${PROJ ? `&proj=${encodeURIComponent(PROJ)}` : ''}${DUR_OVERRIDE ? `&dur=${DUR_OVERRIDE}` : ''}`;
   await page.goto(`http://127.0.0.1:${port}/render.html?${query}`);
-  await page.waitForFunction('window.ready === true || window.ready === false', { timeout: 180000 });
+  await page.waitForFunction('window.ready === true || window.ready === false', { timeout: 420000 });
   const ready = await page.evaluate(() => window.ready);
   if (!ready) throw new Error('O motor não ficou pronto (roteiro ausente?).');
 
