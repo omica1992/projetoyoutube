@@ -139,7 +139,7 @@ async function doRender(slug) {
 
     st.status = 'renderizando';
     await new Promise((resolve, reject) => {
-      const largura = process.env.RENDER_WIDTH || '540';
+      const largura = process.env.RENDER_WIDTH || '1080';
       const fps = process.env.RENDER_FPS || '30';
       const args = ['render.cjs', path.join(OUT_ROOT, slug, 'video.mp4'), largura, String(Math.round((largura * 1920) / 1080)), fps, '--proj=' + slug, '--jobs=3'];
       // o render.cjs busca script.json via HTTP no servidor local; rodamos com
@@ -159,7 +159,7 @@ async function doRender(slug) {
     st.finished = new Date().toISOString();
     fs.rmSync(path.join(OUT_ROOT, slug), { recursive: true, force: true });
     fs.rmSync(path.join(ENGINE_ROOT, '.data', 'projects', slug), { recursive: true, force: true });
-    fs.rmSync(voicePath, { force: true });
+    if (voicePath) fs.rmSync(voicePath, { force: true });
   } catch (e) {
     st.status = 'erro';
     st.error = e instanceof Error ? e.message : String(e);
