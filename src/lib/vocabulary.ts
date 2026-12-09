@@ -34,9 +34,52 @@ export const FORMATOS = {
   transformacao: "Transformação em dias",
   subestimado: "Subestimado que humilha",
   segredo_pro: "Truque genial vs método óbvio",
+  // Formatos editoriais MrBeast (retenção de 30s)
+  paradoxo: "Paradoxo científico",
+  escalada: "Escalada",
+  comparacao: "Comparação",
+  misterio: "Mistério",
+  historica: "História real documentada",
 } as const;
 
 export type FormatoId = keyof typeof FORMATOS;
+
+/** Presets editoriais MrBeast: gancho, progressão e payoff por formato. */
+export const RECEITAS_BEAST: Record<
+  string,
+  { gancho: string; progressao: string; payoff: string; exemplo: string }
+> = {
+  paradoxo: {
+    gancho: "Acontecimento que parece impossível, afirmado como fato, com consequência visível na cena.",
+    progressao: "A dúvida cresce (evidência parece favorecer o cético) até a explicação virar inevitável.",
+    payoff: "A explicação em uma linha com um número real, depois analogia do cotidiano. Fim abrupto.",
+    exemplo: "Aço que flutua; o carro parou e o passageiro continuou avançando.",
+  },
+  escalada: {
+    gancho: "O caso mais pequeno do desafio, mostrado já impressionando.",
+    progressao: "Stair stepping: cada beat é uma escalada com stakes maiores; o penúltimo é quase o recorde.",
+    payoff: "O recorde ou o limite físico, então corte seco. Nada depois do payoff.",
+    exemplo: "Pressão de $1 → $10 → $100 → o recorde mundial esmagando a janela.",
+  },
+  comparacao: {
+    gancho: "Dois cenários idênticos lado a lado, um resultado oposto — no primeiro frame.",
+    progressao: "Alternância entre os dois até o porquê separá-los de vez.",
+    payoff: "A única variável que importava, em uma linha. Fim abrupto.",
+    exemplo: "Colher fria vs madeira no congelador; dois carros na mesma curva.",
+  },
+  misterio: {
+    gancho: "O acontecimento estranho ocorre inteiro, sem explicar nada, antes de qualquer contexto.",
+    progressao: "Pistas acumulam; cada pista elimina uma explicação óbvia.",
+    payoff: "A causa revelada. Corte no instante em que fecha.",
+    exemplo: "Trovão atrasado; sirene que muda de tom ao passar.",
+  },
+  historica: {
+    gancho: "O momento mais extraordinário do acontecimento real, como se estivesse acontecendo agora.",
+    progressao: "Reconstrução cronológica comprimida — começa no meio do caos, volta ao começo só se for necessário.",
+    payoff: "O desfecho documentado com o dado real (data, nome, número). Fim abrupto.",
+    exemplo: "Nagasaki; o faroleiro que apagou o farol de propósito.",
+  },
+};
 
 export interface IdeaItem {
   titulo: string;
