@@ -49,6 +49,19 @@ export async function POST(
     return NextResponse.json({ error: "O projeto ainda não tem roteiro." }, { status: 400 });
   }
 
+  // O motor (Chrome headless + ffmpeg + assets locais) não existe na Vercel.
+  if (process.env.VERCEL) {
+    return NextResponse.json(
+      {
+        error:
+          "O render 3D não roda na Vercel (precisa de Chrome headless e ffmpeg). Rode localmente: cd engine && node render.cjs out/video.mp4 1080 1920 30 --proj=" +
+          slug +
+          " — depois baixe o MP4 da pasta out/.",
+      },
+      { status: 501 }
+    );
+  }
+
   if (busy) {
     return NextResponse.json(
       { error: "Já existe um render em andamento. Tente de novo em instantes." },
