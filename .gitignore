@@ -23,3 +23,5 @@ engine/.next/
 # entregas locais
 entregas/
 .claude/
+
+.vercel
