@@ -853,11 +853,15 @@ async function generateScriptImpl(
       modelUsed
     );
 
-    // Passo 5 — verificação de fatos na web (só roteiros com números; silencioso
-    // se não houver chave TAVILY_API_KEY e o DDG falhar).
+    // Passo 5 — verificação de fatos na web. Extrai dos textos crus (antes da
+    // calibração converter números para extenso) e das calibradas — o claim
+    // verificado deve citar a frase como o público vai ler.
     let fatosVerificados: FactoVerificado[] | undefined;
     try {
-      const claims = extrairClaims(frasesCalibradas);
+      const cruas = extrairClaims(rawFrases);
+      const calibradas = extrairClaims(frasesCalibradas);
+      // une sem duplicar frases idênticas; prioriza as cruas (com dígitos)
+      const claims = [...new Set([...cruas, ...calibradas])];
       if (claims.length) {
         onProgress?.(4, 4, "4/4 · Verificando fatos científicos na web...");
         fatosVerificados = await verificarFatos(claims, (prompt, sys) =>
