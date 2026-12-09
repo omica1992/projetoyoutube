@@ -1,0 +1,25 @@
+node_modules/
+.next/
+out/
+.env.local
+.env*.local
+.data/
+npm-debug.log*
+*.tsbuildinfo
+next-env.d.ts
+
+# motor de render: assets grandes baixam via script; node_modules e saídas ficam fora
+engine/node_modules/
+engine/out/
+engine/film/words.json
+engine/film/lines.json
+engine/film/ph_words.json
+engine/film/ph_lines.json
+engine/assets/props/
+engine/assets/rigs/
+engine/**.mp4
+engine/.next/
+
+# entregas locais
+entregas/
+.claude/

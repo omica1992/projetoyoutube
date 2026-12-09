@@ -1,0 +1,54 @@
+# Estúdio 3D
+
+Estúdio web completo para criação de vídeos verticais animados (**1080×1920, 30 fps, MP4**) com motor **100% 3D em Three.js**, roteiro e storyboard estruturados com **OpenCode Go**, narração com **Google AI Studio (Gemini TTS)** e render cinematográfico via Chrome headless + ffmpeg.
+
+## Fluxo do Estúdio
+1. **Ideia**: descreva o tema ou gere 10 ideias com IA.
+2. **Roteiro**: edite título e frases com contagem de palavras e duração estimada (~3 palavras/s).
+3. **Storyboard**: ajuste cenário, clima, estilo visual, elenco 3D, planos de câmera, ações, expressões e iluminação.
+4. **Vídeo**: sintetize a narração e exporte o MP4 `1080×1920` (30 fps) com o motor de cena 3D.
+
+## Motor de render (`engine/`)
+
+Os personagens são rigados com `stickrig.js` (cabeça branca chapada, corpo em pera, membros noodle e mãos em luva). A luz e o acabamento usam ACES, bloom, DOF e SMAA (`post.js`). O roteiro do projeto vira `script.json` e cada fala tem elenco, humor e enquadramento próprios (`scene.js`).
+
+O render roda no servidor: `engine/render.cjs` abre o Chrome headless, chama `window.frame(t)` quadro a quadro, encoda com ffmpeg e adiciona a narração ao final. Ele divide os quadros em até 3 processos paralelos e concatena as partes.
+
+Requisitos: Node 18+, Chrome/Chromium e `ffmpeg` no PATH.
+
+```bash
+cd engine && npm install
+node render.cjs out/video.mp4 1080 1920 30 --proj=<slug>
+```
+
+> Em 4 núcleos, ~34 s de vídeo levam cerca de 2,5 min em 360p e ~15 min em 1080p. O gargalo é a GPU, então mais processos ajudam pouco.
+
+
+## Como rodar localmente
+
+1. Instale as dependências (caso ainda não tenha rodado):
+```bash
+npm install
+```
+
+2. Crie seu arquivo `.env.local` a partir do `.env.example`:
+```bash
+cp .env.example .env.local
+```
+Preencha no `.env.local`:
+- `OPENCODE_API_KEY`: sua chave da OpenCode Go (`https://opencode.ai/zen/go/v1`)
+- `GEMINI_API_KEY`: sua chave do Google AI Studio (`gemini-2.5-flash-preview-tts`)
+
+> Sem chaves configuradas, o estúdio funciona normalmente em **Modo Demonstração / Fallback**, permitindo testar todo o fluxo, o motor 3D e a exportação MP4.
+
+3. Inicie o servidor de desenvolvimento:
+```bash
+npm run dev
+```
+Acesse **http://localhost:3000**.
+
+## Subindo na Vercel + Supabase
+
+1. Crie um projeto no **Supabase** e execute `supabase/schema.sql` no SQL Editor (cria a tabela `projects` e o bucket público `studio-media`).
+2. Na **Vercel**, importe o repositório e configure as mesmas variáveis do `.env.example` (incluindo `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY`).
+3. Faça o deploy. Todas as chaves ficam exclusivamente nas API Routes server-side.

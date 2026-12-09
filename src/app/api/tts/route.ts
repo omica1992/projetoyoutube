@@ -1,0 +1,70 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getProject, saveMedia, updateProject } from "@/lib/storage";
+import { synthesizeNarration } from "@/lib/tts";
+import { GeminiVoiceId, VOZES_GEMINI } from "@/lib/vocabulary";
+
+export const runtime = "nodejs";
+export const maxDuration = 300;
+
+const VALID_VOICES = new Set(VOZES_GEMINI.map((v) => v.id));
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = (await req.json().catch(() => ({}))) as {
+      slug?: string;
+      frases?: string[];
+      voz?: string;
+      pausa?: number;
+    };
+
+    const slug = body.slug?.trim();
+    if (!slug) {
+      return NextResponse.json({ error: "Informe o slug do projeto." }, { status: 400 });
+    }
+
+    const project = await getProject(slug);
+    if (!project) {
+      return NextResponse.json({ error: "Projeto não encontrado." }, { status: 404 });
+    }
+
+    const frases =
+      Array.isArray(body.frases) && body.frases.length
+        ? body.frases.map((f) => String(f).trim()).filter(Boolean)
+        : project.roteiro?.frases || [];
+
+    if (!frases.length) {
+      return NextResponse.json({ error: "O roteiro não possui frases para narrar." }, { status: 400 });
+    }
+
+    const voz: GeminiVoiceId = VALID_VOICES.has(body.voz as GeminiVoiceId)
+      ? (body.voz as GeminiVoiceId)
+      : "Kore";
+    const pausa = typeof body.pausa === "number" ? Math.max(0.05, Math.min(1.0, body.pausa)) : 0.22;
+
+    const { wavBuffer, tempos, provider } = await synthesizeNarration(frases, voz, pausa);
+    await saveMedia(slug, "voz.wav", wavBuffer, "audio/wav");
+
+    const updated = await updateProject(slug, {
+      tempos,
+      estado: {
+        voz,
+        providerVoz: provider,
+        temAudio: true,
+      },
+    });
+    if (!updated) {
+      return NextResponse.json({ error: "Projeto não encontrado." }, { status: 404 });
+    }
+
+    return NextResponse.json({
+      tempos: updated.tempos,
+      audioUrl: `/api/projects/${updated.slug}/media/voz.wav?t=${Date.now()}`,
+      provider,
+    });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Falha ao gerar voz." },
+      { status: 500 }
+    );
+  }
+}

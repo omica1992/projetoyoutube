@@ -1,0 +1,163 @@
+import { ProjectData } from "./vocabulary";
+
+/** Formato que o motor de cena (engine/render-main.js) consome. */
+export interface RenderLine {
+  i: number;
+  text: string;
+  start: number;
+  end: number;
+  quem: string[];
+  mood: string;
+  camera: string;
+}
+
+export interface RenderWord {
+  w: string;
+  start: number;
+  end: number;
+  line: number;
+}
+
+export interface RenderActor {
+  id: string;
+  nome: string;
+  cor?: string;
+}
+
+export interface RenderScript {
+  slug: string;
+  titulo: string;
+  look: "day" | "warm" | "night";
+  set: "office";
+  captions: boolean;
+  cast: RenderActor[];
+  lines: RenderLine[];
+  words: RenderWord[];
+  duracao: number;
+}
+
+const CORES = ["#ee7a10", "#f2cf2c", "#2fa36b", "#3d5a9c", "#e5483a", "#9a6ad6", "#f27fb2", "#3f8de0"];
+
+const PALAVRAS_POR_SEGUNDO = 3;
+
+/** Estima o tempo de cada palavra quando o projeto ainda não tem narração. */
+function estimarTimings(frases: string[]): { s: number; e: number; palavras: { w: string; s: number; e: number }[] }[] {
+  let cursor = 0.2;
+  return frases.map((texto) => {
+    const palavras = texto.split(/\s+/).filter(Boolean);
+    const durPorPalavra = 1 / PALAVRAS_POR_SEGUNDO;
+    const s = cursor;
+    const lista = palavras.map((w) => {
+      const inicio = cursor;
+      cursor += durPorPalavra;
+      return { w, s: +inicio.toFixed(3), e: +cursor.toFixed(3) };
+    });
+    const e = cursor;
+    cursor += 0.22;
+    return { s, e, palavras: lista };
+  });
+}
+
+/**
+ * Converte um projeto do estúdio no roteiro que o motor 3D renderiza.
+ * Prefere os tempos reais da narração; sem eles, estima por palavras/segundo.
+ */
+export function buildRenderScript(project: ProjectData): RenderScript | null {
+  const frases = project.roteiro?.frases?.filter((f) => f.trim()) || [];
+  if (!frases.length) return null;
+
+  const tempos = project.tempos?.frases?.length ? project.tempos.frases : null;
+  const timings = tempos
+    ? tempos.map((f) => ({ s: f.s, e: f.e, palavras: f.palavras }))
+    : estimarTimings(frases);
+
+  // Elenco: usa os atores do storyboard quando existem; senão, um protagonista
+  const atoresSb = project.storyboard?.elenco || [];
+  const cast: RenderActor[] = atoresSb.length
+    ? atoresSb.map((a, i) => ({ id: a.id, nome: a.nome, cor: CORES[i % CORES.length] }))
+    : [{ id: "p1", nome: "Protagonista", cor: CORES[0] }];
+
+  const lines: RenderLine[] = [];
+  const words: RenderWord[] = [];
+
+  timings.forEach((t, i) => {
+    const texto = frases[i] || "";
+    const plano = project.storyboard?.planos?.find((p) => p.frase === i);
+
+    // quem está em quadro: o "quem" do plano, senão alterna os atores
+    const quem = plano?.quem?.length ? plano.quem : [cast[i % cast.length].id];
+    const presentes = quem.filter((id) => cast.some((a) => a.id === id));
+
+    lines.push({
+      i,
+      text: texto,
+      start: +t.s.toFixed(3),
+      end: +t.e.toFixed(3),
+      quem: presentes.length ? presentes : [cast[0].id],
+      mood: mapHumor(plano?.expressoes, presentes[0]),
+      camera: mapCamera(plano?.enquadramento, plano?.movimento, i, frases.length),
+    });
+
+    t.palavras.forEach((p) => {
+      words.push({ w: p.w, start: p.s, end: p.e, line: i });
+    });
+  });
+
+  const duracao = lines.length ? lines[lines.length - 1].end : 0;
+
+  return {
+    slug: project.slug,
+    titulo: project.titulo,
+    look: "day",
+    set: "office",
+    captions: true,
+    cast,
+    lines,
+    words,
+    duracao,
+  };
+}
+
+const HUMORES: Record<string, string> = {
+  neutro: "calm",
+  feliz: "happy",
+  triste: "sad",
+  bravo: "angry",
+  raiva: "angry",
+  surpreso: "surprised",
+  assustado: "surprised",
+  desconfiado: "squint",
+  confiante: "smug",
+  serio: "serious",
+  serena: "calm",
+  preocupado: "sad",
+  curioso: "listen",
+};
+
+function mapHumor(expressoes: Record<string, string> | undefined, atorId?: string): string {
+  if (!expressoes) return "calm";
+  const valor = (atorId && expressoes[atorId]) || Object.values(expressoes)[0];
+  if (!valor) return "calm";
+  return HUMORES[valor.toLowerCase()] || "calm";
+}
+
+function mapCamera(enquadramento?: string, movimento?: string, indice = 0, total = 1): string {
+  // Abre largo, aproxima no meio, fecha no clímax
+  const progresso = total > 1 ? indice / (total - 1) : 0.5;
+  if (enquadramento) {
+    const e = enquadramento.toLowerCase();
+    if (e.includes("close") || e.includes("primeir")) return "close";
+    if (e.includes("detalhe") || e.includes("insert")) return "close";
+    if (e.includes("plano-geral") || e.includes("geral") || e.includes("wide")) return "wide";
+    if (e.includes("contraplonge") || e.includes("baixo")) return "low";
+    if (e.includes("plonge") || e.includes("alto")) return "high";
+  }
+  if (movimento) {
+    const m = movimento.toLowerCase();
+    if (m.includes("pan") || m.includes("trav")) return "pan";
+    if (m.includes("dutch") || m.includes("inclin")) return "dutch";
+  }
+  if (indice === 0) return "wide";
+  if (progresso > 0.75) return "close";
+  return "medium";
+}

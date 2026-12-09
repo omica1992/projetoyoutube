@@ -1,0 +1,408 @@
+{
+  "titulo": "Por que Gloria apagou o farol?",
+  "cenario": "litoral",
+  "cenarioCustom": "promontorio com farol antigo",
+  "lugares": [
+    {
+      "id": "l1",
+      "nome": "Promontório do Farol",
+      "cenario": "litoral",
+      "tipo": "exterior",
+      "corChao": "#1e293b",
+      "corParede": "#0f172a",
+      "janelas": false
+    },
+    {
+      "id": "l2",
+      "nome": "Sala da Lanterna",
+      "cenario": "livre",
+      "tipo": "interior",
+      "corChao": "#334155",
+      "corParede": "#0f172a",
+      "objetos": [
+        {
+          "tipo": "mesa",
+          "qtd": 1
+        },
+        {
+          "tipo": "bau",
+          "qtd": 1
+        },
+        {
+          "tipo": "planta",
+          "qtd": 1
+        },
+        {
+          "tipo": "lampada",
+          "qtd": 1
+        },
+        {
+          "tipo": "tapete",
+          "qtd": 1
+        }
+      ],
+      "chao": "madeira",
+      "cor_chao": "#334155",
+      "parede": "#0f172a",
+      "janelas": true
+    }
+  ],
+  "clima": "tenso",
+  "estiloVisual": "cinema",
+  "legenda": true,
+  "legendaEstilo": "palavra",
+  "seloLugar": "PROMONTÓRIO DO FAROL",
+  "semente": 1288131806,
+  "elenco": [
+    {
+      "id": "gloria",
+      "nome": "Gloria",
+      "lugar": "centro",
+      "ficha": {
+        "pele": "#f2c6a0",
+        "camisa": "#b91c1c",
+        "calca": "#1e293b",
+        "sapato": "#111827",
+        "cabelo": "longo",
+        "corCabelo": "#3f2a1d",
+        "barba": false,
+        "bigode": false,
+        "oculos": false,
+        "gravata": null,
+        "jaleco": null,
+        "terno": null,
+        "vestido": null,
+        "avental": null,
+        "chapeu": "nenhum",
+        "corChapeu": "#dc2626",
+        "corpo": "adulto",
+        "objeto": null,
+        "glbUrl": null
+      }
+    },
+    {
+      "id": "cida",
+      "nome": "Dona Cida",
+      "lugar": "direita",
+      "ficha": {
+        "pele": "#d9a066",
+        "camisa": "#0e7490",
+        "calca": "#1f2937",
+        "sapato": "#111827",
+        "cabelo": "curto",
+        "corCabelo": "#4a5568",
+        "barba": false,
+        "bigode": false,
+        "oculos": false,
+        "gravata": null,
+        "jaleco": null,
+        "terno": null,
+        "vestido": null,
+        "avental": null,
+        "chapeu": "nenhum",
+        "corChapeu": "#dc2626",
+        "corpo": "adulto",
+        "objeto": null,
+        "glbUrl": null
+      }
+    },
+    {
+      "id": "filho",
+      "nome": "Filho do Faroleiro",
+      "lugar": "esquerda",
+      "ficha": {
+        "pele": "#e0ac69",
+        "camisa": "#facc15",
+        "calca": "#0f172a",
+        "sapato": "#111827",
+        "cabelo": "curto",
+        "corCabelo": "#2c1d14",
+        "barba": false,
+        "bigode": false,
+        "oculos": false,
+        "gravata": null,
+        "jaleco": null,
+        "terno": null,
+        "vestido": null,
+        "avental": null,
+        "chapeu": "nenhum",
+        "corChapeu": "#dc2626",
+        "corpo": "adulto",
+        "objeto": null,
+        "glbUrl": null
+      }
+    }
+  ],
+  "elementos": [
+    {
+      "id": "farol1",
+      "tipo": "farol",
+      "onde": "longe"
+    },
+    {
+      "id": "navio1",
+      "tipo": "navio",
+      "onde": "mar"
+    },
+    {
+      "id": "carro1",
+      "tipo": "carro",
+      "onde": "direita"
+    },
+    {
+      "id": "pedra1",
+      "tipo": "pedra",
+      "onde": "fundo"
+    }
+  ],
+  "planos": [
+    {
+      "frase": 0,
+      "enquadramento": "aberto",
+      "movimento": "aproximar",
+      "foco": "gloria",
+      "quem": [
+        "gloria"
+      ],
+      "acao": "parado",
+      "expressoes": {
+        "gloria": "serio"
+      },
+      "efeito": "chuva",
+      "luz": "noite",
+      "lugar": "l1",
+      "atividade": "nenhuma",
+      "texto": "23h47",
+      "textoPos": "topo",
+      "textoEstilo": "selo",
+      "virada": false,
+      "objeto": "lanterna",
+      "eventos": [
+        {
+          "elemento": "farol1",
+          "acao": "apagar"
+        }
+      ]
+    },
+    {
+      "frase": 1,
+      "enquadramento": "close",
+      "movimento": "lateral",
+      "foco": "cida",
+      "quem": [
+        "cida"
+      ],
+      "acao": "gritar",
+      "expressoes": {
+        "cida": "bravo"
+      },
+      "efeito": "exclamacao",
+      "luz": "tempestade",
+      "lugar": "l1",
+      "atividade": "dirigir",
+      "texto": "TEIMOSA",
+      "textoPos": "topo",
+      "textoEstilo": "selo",
+      "virada": false,
+      "objeto": null,
+      "eventos": [
+        {
+          "elemento": "carro1",
+          "acao": "balancar"
+        }
+      ]
+    },
+    {
+      "frase": 2,
+      "enquadramento": "detalhe",
+      "movimento": "orbitar",
+      "foco": "gloria",
+      "quem": [
+        "gloria"
+      ],
+      "acao": "segurar",
+      "expressoes": {
+        "gloria": "nervoso"
+      },
+      "efeito": "tremor",
+      "luz": "interior",
+      "lugar": "l2",
+      "atividade": "nenhuma",
+      "texto": "AURORA",
+      "textoPos": "topo",
+      "textoEstilo": "selo",
+      "virada": false,
+      "objeto": "lanterna",
+      "eventos": [
+        {
+          "elemento": "farol1",
+          "acao": "tremer"
+        },
+        {
+          "elemento": "navio1",
+          "acao": "acender"
+        }
+      ]
+    },
+    {
+      "frase": 3,
+      "enquadramento": "baixo",
+      "movimento": "descer",
+      "foco": "gloria",
+      "quem": [
+        "gloria"
+      ],
+      "acao": "segurar",
+      "expressoes": {
+        "gloria": "serio"
+      },
+      "efeito": "splash",
+      "luz": "tempestade",
+      "lugar": "l1",
+      "atividade": "nenhuma",
+      "texto": "SINAL",
+      "textoPos": "topo",
+      "textoEstilo": "selo",
+      "virada": false,
+      "objeto": "lanterna",
+      "eventos": [
+        {
+          "elemento": "farol1",
+          "acao": "acender"
+        },
+        {
+          "elemento": "navio1",
+          "acao": "balancar"
+        }
+      ]
+    },
+    {
+      "frase": 4,
+      "enquadramento": "dois",
+      "movimento": "afastar",
+      "foco": "filho",
+      "quem": [
+        "gloria",
+        "filho"
+      ],
+      "acao": "surpreso",
+      "expressoes": {
+        "gloria": "surpreso",
+        "filho": "nervoso"
+      },
+      "efeito": "exclamacao",
+      "luz": "tempestade",
+      "lugar": "l1",
+      "atividade": "observar_ceu",
+      "texto": "NO LEME",
+      "textoPos": "topo",
+      "textoEstilo": "selo",
+      "virada": false,
+      "objeto": "lupa",
+      "eventos": [
+        {
+          "elemento": "navio1",
+          "acao": "tremer"
+        }
+      ]
+    },
+    {
+      "frase": 4,
+      "palavra": "filho",
+      "enquadramento": "close",
+      "movimento": "aproximar",
+      "foco": "filho",
+      "quem": [
+        "filho"
+      ],
+      "acao": "segurar",
+      "expressoes": {
+        "filho": "nervoso"
+      },
+      "efeito": "flash",
+      "luz": "tempestade",
+      "lugar": "l1",
+      "atividade": "dirigir",
+      "texto": "FILHO",
+      "textoPos": "topo",
+      "textoEstilo": "selo",
+      "virada": false,
+      "objeto": "lupa",
+      "eventos": [
+        {
+          "elemento": "navio1",
+          "acao": "tremer"
+        }
+      ]
+    },
+    {
+      "frase": 5,
+      "enquadramento": "dois",
+      "movimento": "subir",
+      "foco": "gloria",
+      "quem": [
+        "gloria",
+        "filho"
+      ],
+      "acao": "chorar",
+      "expressoes": {
+        "gloria": "aliviado",
+        "filho": "surpreso"
+      },
+      "efeito": "exclamacao",
+      "luz": "dourado",
+      "lugar": "l1",
+      "atividade": "nenhuma",
+      "texto": "FAROL ACESO",
+      "textoPos": "topo",
+      "textoEstilo": "selo",
+      "virada": false,
+      "objeto": "chave",
+      "eventos": [
+        {
+          "elemento": "farol1",
+          "acao": "acender"
+        },
+        {
+          "elemento": "farol1",
+          "acao": "girar"
+        }
+      ]
+    },
+    {
+      "frase": 5,
+      "palavra": "sangue",
+      "enquadramento": "detalhe",
+      "movimento": "aproximar",
+      "foco": "gloria",
+      "quem": [
+        "gloria",
+        "filho"
+      ],
+      "acao": "chorar",
+      "expressoes": {
+        "gloria": "aliviado",
+        "filho": "surpreso"
+      },
+      "efeito": "flash",
+      "luz": "dourado",
+      "lugar": "l1",
+      "atividade": "nenhuma",
+      "texto": "SANGUE",
+      "textoPos": "topo",
+      "textoEstilo": "selo",
+      "virada": true,
+      "objeto": "chave",
+      "eventos": [
+        {
+          "elemento": "farol1",
+          "acao": "acender"
+        },
+        {
+          "elemento": "farol1",
+          "acao": "girar"
+        }
+      ]
+    }
+  ]
+}

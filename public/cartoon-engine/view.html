@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; background: #000; }
+  canvas { display: block; }
+  #c { position: absolute; left: -99999px; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<canvas id="saida" width="1080" height="1920"></canvas>
+<script>
+  window.addEventListener('error', (e) => {
+    window.err = String(e.message);
+    console.log('ERR ' + e.message);
+  });
+  window.addEventListener('unhandledrejection', (e) => {
+    window.err = String((e.reason && e.reason.message) || e.reason);
+    console.log('ERR ' + window.err);
+  });
+  // O pai grava { storyboard, tempos } em iframe.name antes de navegar.
+  try {
+    const data = JSON.parse(window.name || '{}');
+    if (data.storyboard) window.STORYBOARD = data.storyboard;
+    if (data.tempos) window.TEMPOS = data.tempos;
+    if (!data.storyboard) window.err = 'storyboard ausente no iframe.name';
+  } catch (e) {
+    window.err = 'iframe.name inválido: ' + String(e);
+  }
+</script>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
