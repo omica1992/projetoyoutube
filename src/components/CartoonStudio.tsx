@@ -5,7 +5,6 @@ import {
   Check,
   Film,
   Loader2,
-  Menu,
   Settings,
   Sparkles,
 } from "lucide-react";
@@ -148,7 +147,6 @@ export default function CartoonStudio() {
   const [statusBanner, setStatusBanner] = useState("");
   const [errorBanner, setErrorBanner] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [openCodeKeyInput, setOpenCodeKeyInput] = useState("");
   const [geminiKeyInput, setGeminiKeyInput] = useState("");
   const [saveKeysMsg, setSaveKeysMsg] = useState("");
@@ -548,15 +546,6 @@ export default function CartoonStudio() {
         }
       `}</style>
       <header className="topo">
-        <button
-          type="button"
-          className="btn icone menu-mobile"
-          aria-label="Abrir meus vídeos"
-          aria-expanded={sidebarOpen}
-          onClick={() => setSidebarOpen(true)}
-        >
-          <Menu size={18} />
-        </button>
         <button className="logo" onClick={handleNewProject} aria-label="Início" style={{ border: 0, background: "transparent", padding: 0 }}>
           <Logo />
         </button>
@@ -613,68 +602,6 @@ export default function CartoonStudio() {
       </header>
 
       <div className="app">
-        {sidebarOpen && (
-          <div className="gaveta-wrap">
-            <aside className="gaveta" aria-label="Seus vídeos">
-              <div className="rotulo">Seus vídeos</div>
-              <div id="lista">
-                {projects.length === 0 && (
-                  <div className="status-lat" style={{ padding: "8px" }}>
-                    Seus projetos aparecem aqui.
-                  </div>
-                )}
-                {projects.map((p) => {
-                  const pronto = Boolean(p.estado?.temVideo);
-                  const status = pronto
-                    ? "pronto"
-                    : p.storyboard
-                    ? "storyboard"
-                    : p.roteiro
-                    ? "roteiro"
-                    : "ideia";
-                  return (
-                    <div
-                      key={p.slug}
-                      className={`item${p.slug === slug ? " ativo" : ""}`}
-                      onClick={() => {
-                        handleOpenProject(p);
-                        setSidebarOpen(false);
-                      }}
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          handleOpenProject(p);
-                          setSidebarOpen(false);
-                        }
-                      }}
-                    >
-                      <b>{p.titulo}</b>
-                      <small className={pronto ? "pronto" : ""}>{status}</small>
-                    </div>
-                  );
-                })}
-              </div>
-              <button
-                type="button"
-                className="btn primario gaveta-novo"
-                onClick={() => {
-                  handleNewProject();
-                  setSidebarOpen(false);
-                }}
-              >
-                Novo vídeo
-              </button>
-            </aside>
-            <button
-              type="button"
-              className="gaveta-fundo"
-              aria-label="Fechar"
-              onClick={() => setSidebarOpen(false)}
-            />
-          </div>
-        )}
-
         <aside id="lateral" style={{ overflowY: "auto" }}>
           <div className="rotulo">Seus vídeos</div>
           <div id="lista">
@@ -736,20 +663,6 @@ export default function CartoonStudio() {
         </aside>
 
         <main>
-          {/* Progresso das etapas visível no mobile, onde o stepper do topo é ocultado */}
-          <nav className="etapas-mobile" aria-label="Progresso do vídeo">
-            {steps.map((s, i) => (
-              <React.Fragment key={s.n}>
-                <div className={`etapa${etapaNum === s.n ? " on" : ""}${etapaNum > s.n ? " feita" : ""}`}>
-                  <span className="n">
-                    {etapaNum > s.n ? <Check size={11} strokeWidth={3.5} /> : s.n}
-                  </span>
-                  <span className="t">{s.nome}</span>
-                </div>
-                {i < steps.length - 1 && <span className={`liga${etapaNum > s.n ? " feita" : ""}`} />}
-              </React.Fragment>
-            ))}
-          </nav>
           <div id="conversa" ref={conversaRef}>
             {!roteiro && (
               <div className="msg">
