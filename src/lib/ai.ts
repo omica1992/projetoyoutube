@@ -1021,6 +1021,7 @@ function normalizarFenomenos(rawList: unknown, totalFrases: number): Fenomeno3D[
       corSecundaria: obj.corSecundaria ? sanitizeHex(obj.corSecundaria, "#a855f7") : undefined,
       frases: frasesValidas.length ? frasesValidas : [Math.max(0, totalFrases - 2)],
       onde: obj.onde ? (pick(obj.onde, ONDES, "centro") as OndeId) : "centro",
+      lugar: typeof obj.lugar === "string" ? obj.lugar : undefined,
     };
   });
 }
@@ -1319,6 +1320,7 @@ export function normalizeStoryboard(
     id: String(e.id || `${e.tipo || "elem"}${i}`).toLowerCase().replace(/[^a-z0-9_-]/g, ""),
     tipo: pick(e.tipo, ELEMENTOS, "arvore") as ElementoTipo,
     onde: pick(e.onde, ONDES, "fundo") as OndeId,
+    lugar: typeof e.lugar === "string" ? e.lugar : undefined,
   }));
   const elemIds = new Set(elementos.map((e) => e.id));
 
