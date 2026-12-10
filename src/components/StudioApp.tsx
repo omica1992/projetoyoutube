@@ -350,6 +350,42 @@ export default function StudioApp() {
         "storyboard"
       );
 
+      // Objetos 3D realistas (Mint CC0): feito depois de salvar porque o slug
+      // do projeto só existe agora. O servidor baixa os GLBs, sobe no storage
+      // e devolve o storyboard com os props já escalados.
+      if (activeSlug) {
+        setStageProgress({
+          step: 5,
+          total: 5,
+          label: "5/5 · Escolhendo objetos 3D realistas (carro, árvore, animal...)",
+        });
+        try {
+          const pr = await fetch("/api/props/aplicar", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              slug: activeSlug,
+              texto: [roteiro.titulo, pedido, ...roteiro.frases].filter(Boolean).join(" "),
+            }),
+          });
+          if (pr.ok) {
+            const pd = (await pr.json()) as {
+              storyboard?: Storyboard;
+              adicionados?: number;
+              nomes?: string[];
+            };
+            if (pd.storyboard) setStoryboard(pd.storyboard);
+            if (pd.adicionados) {
+              setStatusBanner(
+                `Storyboard pronto + ${pd.adicionados} objeto(s) 3D realistas: ${(pd.nomes || []).join(", ")}`
+              );
+            }
+          }
+        } catch {
+          // sem props: o storyboard continua válido
+        }
+      }
+
       if (activeSlug) {
         setStageProgress({
           step: 5,
