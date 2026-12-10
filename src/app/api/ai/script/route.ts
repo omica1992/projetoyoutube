@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateScript } from "@/lib/ai";
-import { FORMATOS, FormatoId } from "@/lib/vocabulary";
+import { ESTILOS_VIDEO, EstiloVideoId, FORMATOS, FormatoId } from "@/lib/vocabulary";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -13,6 +13,7 @@ export async function POST(req: NextRequest) {
       modelo?: string;
       formato?: string;
       cenarioCustom?: string;
+      estiloVideo?: string;
     };
     if (!body.pedido?.trim()) {
       return NextResponse.json({ error: "Informe o pedido do vídeo." }, { status: 400 });
@@ -20,6 +21,10 @@ export async function POST(req: NextRequest) {
 
     const formato: FormatoId =
       body.formato && body.formato in FORMATOS ? (body.formato as FormatoId) : "automatico";
+    const estiloVideo: EstiloVideoId =
+      body.estiloVideo && body.estiloVideo in ESTILOS_VIDEO
+        ? (body.estiloVideo as EstiloVideoId)
+        : "estudio";
     const wantStream =
       req.nextUrl.searchParams.get("stream") === "1" ||
       (req.headers.get("accept") || "").includes("text/event-stream");
@@ -40,7 +45,8 @@ export async function POST(req: NextRequest) {
               body.modelo,
               formato,
               body.cenarioCustom || "",
-              (step, total, label) => send("stage", { step, total, label })
+              (step, total, label) => send("stage", { step, total, label }),
+              estiloVideo
             );
             send("done", result);
           } catch (err) {
@@ -67,7 +73,9 @@ export async function POST(req: NextRequest) {
       body.duracaoAlvo || 30,
       body.modelo,
       formato,
-      body.cenarioCustom || ""
+      body.cenarioCustom || "",
+      undefined,
+      estiloVideo
     );
     return NextResponse.json(result);
   } catch (err) {

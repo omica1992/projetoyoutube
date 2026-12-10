@@ -2,7 +2,15 @@
 
 import React, { useState } from "react";
 import { ArrowRight, Clapperboard, Lightbulb, Loader2, PenLine, Sparkles } from "lucide-react";
-import { FORMATOS, FormatoId, GeminiVoiceId, IdeaItem, VOZES_GEMINI } from "@/lib/vocabulary";
+import {
+  ESTILOS_VIDEO,
+  EstiloVideoId,
+  FORMATOS,
+  FormatoId,
+  GeminiVoiceId,
+  IdeaItem,
+  VOZES_GEMINI,
+} from "@/lib/vocabulary";
 
 interface StageProgress {
   step: number;
@@ -17,6 +25,8 @@ interface StepIdeaProps {
   onCenarioCustomChange: (v: string) => void;
   formato: FormatoId;
   onFormatoChange: (f: FormatoId) => void;
+  estiloVideo: EstiloVideoId;
+  onEstiloVideoChange: (e: EstiloVideoId) => void;
   duracaoAlvo: number;
   onDuracaoChange: (d: number) => void;
   voz: GeminiVoiceId;
@@ -82,6 +92,8 @@ export default function StepIdea({
   onCenarioCustomChange,
   formato,
   onFormatoChange,
+  estiloVideo,
+  onEstiloVideoChange,
   duracaoAlvo,
   onDuracaoChange,
   voz,
@@ -212,22 +224,40 @@ export default function StepIdea({
                 </select>
               </label>
 
+              <label className="flex items-center gap-1.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Estilo
+                </span>
+                <select
+                  value={estiloVideo}
+                  onChange={(e) => onEstiloVideoChange(e.target.value as EstiloVideoId)}
+                  className="studio-input rounded-lg px-2.5 py-1.5 text-xs"
+                >
+                  {Object.entries(ESTILOS_VIDEO).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v.nome}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
               {/* Duração em pílulas táteis */}
               <div className="flex items-center gap-1.5">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
                   Duração
                 </span>
                 <div className="flex items-center rounded-lg border border-white/[0.08] bg-black/50 p-0.5">
-                  {[20, 30, 45, 60].map((d) => (
+                  {[20, 30, 45, 60, 90].map((d) => (
                     <button
                       key={d}
                       type="button"
+                      disabled={estiloVideo !== "estudio"}
                       onClick={() => onDuracaoChange(d)}
                       className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold transition ${
                         duracaoAlvo === d
                           ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm"
                           : "text-slate-400 hover:text-white"
-                      }`}
+                      } disabled:cursor-not-allowed disabled:opacity-45`}
                     >
                       {d}s
                     </button>
@@ -250,6 +280,13 @@ export default function StepIdea({
                 </select>
               </label>
             </div>
+
+            {estiloVideo !== "estudio" && (
+              <p className="mt-2 rounded-lg border border-violet-500/25 bg-violet-500/[0.06] px-3 py-2 text-[11px] leading-relaxed text-violet-200">
+                <strong>{ESTILOS_VIDEO[estiloVideo].nome}:</strong>{" "}
+                {ESTILOS_VIDEO[estiloVideo].descricao} Estrutura: {ESTILOS_VIDEO[estiloVideo].estrutura}.
+              </p>
+            )}
 
             <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
               <button

@@ -26,6 +26,10 @@ const FPS = positional[3] || '30';
 const PROJ = flags.proj || '';
 const STILLS = flags.still ? String(flags.still).split(',') : [];
 const DUR_OVERRIDE = flags.dur ? String(flags.dur) : '';
+// --film: renderiza o filme de referência do motor 3D (engine/main.js, mundo
+// do trilho) em vez do render-main.js genérico. É a referência usada no vídeo
+// do ChatGPT/RicksClips.
+const FILM = Boolean(flags.film || flags.ref);
 
 const TYPES = {
   '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json',
@@ -104,7 +108,7 @@ function serveProjectScript(slug) {
   page.on('console', (msg) => { if (msg.type() === 'error') console.log('console:', msg.text()); });
 
   const query = `w=${W}&h=${H}${PROJ ? `&proj=${encodeURIComponent(PROJ)}` : ''}${DUR_OVERRIDE ? `&dur=${DUR_OVERRIDE}` : ''}`;
-  await page.goto(`http://127.0.0.1:${port}/render.html?${query}`);
+  await page.goto(`http://127.0.0.1:${port}/${FILM ? "index.html" : "render.html"}?${query}`);
   await page.waitForFunction('window.ready === true || window.ready === false', { timeout: 420000 });
   const ready = await page.evaluate(() => window.ready);
   if (!ready) throw new Error('O motor não ficou pronto (roteiro ausente?).');

@@ -15,6 +15,8 @@ import {
   X,
 } from "lucide-react";
 import {
+  ESTILOS_VIDEO,
+  EstiloVideoId,
   FormatoId,
   GeminiVoiceId,
   ProjectData,
@@ -152,6 +154,7 @@ export default function StudioApp() {
   const [cenarioCustom, setCenarioCustom] = useState("");
   const [formato, setFormato] = useState<FormatoId>("automatico");
   const [duracaoAlvo, setDuracaoAlvo] = useState(30);
+  const [estiloVideo, setEstiloVideo] = useState<EstiloVideoId>("estudio");
   const [roteiro, setRoteiro] = useState<ScriptData | null>(null);
   const [storyboard, setStoryboard] = useState<Storyboard | null>(null);
   const [tempos, setTempos] = useState<TimingsData | null>(null);
@@ -244,6 +247,7 @@ export default function StudioApp() {
           cenarioCustom,
           roteiro: nextRoteiro,
           storyboard: nextStoryboard,
+          estado: { estiloVideo },
         }),
       });
       const data = await res.json();
@@ -265,7 +269,7 @@ export default function StudioApp() {
         cenarioCustom,
         roteiro: nextRoteiro,
         storyboard: nextStoryboard,
-        estado: { etapa: nextEtapa, modeloIA, voz },
+        estado: { etapa: nextEtapa, modeloIA, voz, estiloVideo },
       }),
     }).catch(() => {});
     refreshProjects();
@@ -280,7 +284,7 @@ export default function StudioApp() {
     try {
       const data = await consumeSse<{ roteiro: ScriptData; provider: string; isDemo?: boolean }>(
         "/api/ai/script?stream=1",
-        { pedido, duracaoAlvo, modelo: modeloIA, formato, cenarioCustom },
+        { pedido, duracaoAlvo, modelo: modeloIA, formato, cenarioCustom, estiloVideo },
         (p) => setStageProgress(p)
       );
       setRoteiro(data.roteiro);
@@ -300,6 +304,7 @@ export default function StudioApp() {
     const tituloBase = pedido.trim() ? pedido.trim().slice(0, 48) : "Minha História 3D";
     const manualScript: ScriptData = {
       titulo: tituloBase,
+      estiloVideo,
       frases: [
         pedido.trim() || "Escreva aqui a primeira frase de gancho do seu vídeo.",
         "Desenvolva o conflito ou a curiosidade principal desta cena.",
@@ -325,7 +330,14 @@ export default function StudioApp() {
     try {
       const sbData = await consumeSse<{ storyboard: Storyboard; provider: string; isDemo?: boolean }>(
         "/api/ai/storyboard?stream=1",
-        { titulo: roteiro.titulo, frases: roteiro.frases, pedido, modelo: modeloIA, cenarioCustom },
+        {
+          titulo: roteiro.titulo,
+          frases: roteiro.frases,
+          pedido,
+          modelo: modeloIA,
+          cenarioCustom,
+          estiloVideo,
+        },
         (p) => setStageProgress(p)
       );
 
@@ -382,11 +394,23 @@ export default function StudioApp() {
     }
   }
 
+  function handleEstiloVideoChange(next: EstiloVideoId) {
+    setEstiloVideo(next);
+    if (next !== "estudio") setDuracaoAlvo(ESTILOS_VIDEO[next].duracao);
+  }
+
   function handleOpenProject(p: ProjectData) {
     setSlug(p.slug);
     setPedido(p.pedido || "");
     setCenarioCustom(p.cenarioCustom || p.storyboard?.cenarioCustom || "");
     if (p.formato) setFormato(p.formato);
+    const estiloSalvo = p.estado?.estiloVideo || p.roteiro?.estiloVideo;
+    if (estiloSalvo && estiloSalvo in ESTILOS_VIDEO) {
+      setEstiloVideo(estiloSalvo as EstiloVideoId);
+      if (estiloSalvo !== "estudio") {
+        setDuracaoAlvo(ESTILOS_VIDEO[estiloSalvo as EstiloVideoId].duracao);
+      }
+    }
     setRoteiro(p.roteiro);
     setStoryboard(p.storyboard);
     setTempos(p.tempos);
@@ -634,6 +658,10 @@ export default function StudioApp() {
 
           {/* Ações à direita */}
           <div className="flex items-center gap-2">
+            <span className="hidden items-center gap-1.5 rounded-full border border-violet-500/25 bg-violet-500/10 px-3 py-1 text-[11px] text-violet-200 sm:flex">
+              <Film className="h-3 w-3" />
+              Estilo: {ESTILOS_VIDEO[estiloVideo].nome}
+            </span>
             <button
               type="button"
               onClick={() => setShowSettings(true)}
@@ -781,6 +809,8 @@ export default function StudioApp() {
                   onCenarioCustomChange={setCenarioCustom}
                   formato={formato}
                   onFormatoChange={setFormato}
+                  estiloVideo={estiloVideo}
+                  onEstiloVideoChange={handleEstiloVideoChange}
                   duracaoAlvo={duracaoAlvo}
                   onDuracaoChange={setDuracaoAlvo}
                   voz={voz}

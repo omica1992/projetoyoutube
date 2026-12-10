@@ -38,6 +38,45 @@ export const FORMATOS = {
 
 export type FormatoId = keyof typeof FORMATOS;
 
+/**
+ * Presets de produção. O formato diz "que tipo de história"; o estilo diz
+ * "qual vídeo estamos fazendo" (duração, ritmo, quantidade de planos e
+ * ambição visual). O RicksClips é o alvo de 60–90 s com mundo 3D rico.
+ */
+export const ESTILOS_VIDEO = {
+  estudio: {
+    nome: "Estúdio 30s",
+    descricao: "Formato atual: 8 frases, ~3 palavras/s, um bloco de 30 s.",
+    duracao: 30,
+    palavrasPorSegundo: 3,
+    planosMin: 8,
+    planosMax: 10,
+    estrutura: "gancho → contexto → virada → fecho",
+  },
+  ricksclips60: {
+    nome: "RicksClips 60s",
+    descricao: "História visual de 60 s, 15–20 planos, cenário 3D rico, multidão e legenda palavra por palavra.",
+    duracao: 60,
+    palavrasPorSegundo: 3.8,
+    planosMin: 15,
+    planosMax: 20,
+    estrutura:
+      "gancho em ação (0–8 s) → contexto → deboche → escalada → virada → ciência com analogia → fecho que volta ao gancho",
+  },
+  ricksclips90: {
+    nome: "RicksClips 90s",
+    descricao: "Versão longa: 90 s, 20–28 planos, vários cenários e figurantes, ritmo de 3,8 palavras/s.",
+    duracao: 90,
+    palavrasPorSegundo: 3.8,
+    planosMin: 20,
+    planosMax: 28,
+    estrutura:
+      "gancho em ação → contexto → deboche → evidência a favor do cético → desastre/virada → explicação com número real + analogia → fecho em loop",
+  },
+} as const;
+
+export type EstiloVideoId = keyof typeof ESTILOS_VIDEO;
+
 export interface IdeaItem {
   titulo: string;
   gancho: string;
@@ -511,6 +550,7 @@ export interface Storyboard {
   elenco: ActorDef[];
   elementos: SceneElement[];
   planos: Shot[];
+  estiloVideo?: EstiloVideoId;
   /** Avisos da etapa de QA/correção (locação, evento, atividade). */
   avisos?: string[];
 }
@@ -534,6 +574,7 @@ export interface ScriptData {
   titulo: string;
   frases: string[];
   formato?: FormatoId;
+  estiloVideo?: EstiloVideoId;
   plano?: ScriptPlan;
   ganchoNota?: number;
   /** Checagem científica dos números do roteiro (best-effort na web). */
@@ -564,6 +605,7 @@ export interface ProjectState {
   voz?: GeminiVoiceId;
   modeloIA?: string;
   etapa?: "ideia" | "roteiro" | "storyboard" | "video";
+  estiloVideo?: EstiloVideoId;
   providerIA?: string;
   providerVoz?: string;
   temAudio?: boolean;

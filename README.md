@@ -8,6 +8,17 @@ Estúdio web completo para criação de vídeos verticais animados (**1080×1920
 3. **Storyboard**: ajuste cenário, clima, estilo visual, elenco 3D, planos de câmera, ações, expressões e iluminação.
 4. **Vídeo**: sintetize a narração e exporte o MP4 `1080×1920` (30 fps) com o motor de cena 3D.
 
+## Estilos de produção
+
+Na etapa Ideia, o seletor **Estilo** define duração, ritmo e quantidade de planos:
+
+- **Estúdio 30s**: formato rápido, ~3 palavras/s.
+- **RicksClips 60s**: 60 s, 15–20 planos, 3,8 palavras/s, cenário rico e multidão.
+- **RicksClips 90s**: 90 s, 20–28 planos, versão longa.
+
+O guia completo (fórmula de história, visual, QA e o que ainda falta) está em
+[`docs/ESTILO-RICKSCLIPS.md`](docs/ESTILO-RICKSCLIPS.md).
+
 ## Motor de render (`engine/`)
 
 Os personagens são rigados com `stickrig.js` (cabeça branca chapada, corpo em pera, membros noodle e mãos em luva). A luz e o acabamento usam ACES, bloom, DOF e SMAA (`post.js`). O roteiro do projeto vira `script.json` e cada fala tem elenco, humor e enquadramento próprios (`scene.js`).

@@ -18,9 +18,11 @@ import {
   EFEITOS,
   ELEMENTOS,
   ENQUADRAMENTOS,
+  ESTILOS_VIDEO,
   ESTILOS_VISUAIS,
   EXPRESSOES,
   EfeitoId,
+  EstiloVideoId,
   ElementoTipo,
   EnquadramentoId,
   EstiloVisualId,
@@ -548,14 +550,20 @@ async function planejarHistoriaIA(
   formatoEfetivo: ConcreteFormato,
   cenarioCustom: string,
   angulo: { anguloNome: string; anguloGuia: string; heroi: string; rival: string },
-  model?: string
+  model?: string,
+  estiloVideo: EstiloVideoId = "estudio"
 ): Promise<{ titulo: string; plano: ScriptPlan; pontosChave: string[]; modelUsed: string }> {
   const receita = RECEITAS_FORMATO[formatoEfetivo];
+  const preset = ESTILOS_VIDEO[estiloVideo] || ESTILOS_VIDEO.estudio;
   const sys =
     "Você é showrunner de animações 3D curtas em português do Brasil. Crie planos narrativos concretos antes de escrever falas. Responda APENAS em JSON válido.";
   const prompt = `Planeje uma história visual 3D vertical baseada neste pedido:
 "${pedido}"
 Formato: ${receita.nome} — ${receita.guia}
+${estiloVideo !== "estudio" ? `Estilo de produção: ${preset.nome} — ${preset.descricao}
+Estrutura obrigatória: ${preset.estrutura}
+Exija cenário 3D rico (não fundo vazio), multidão de figurantes, objetos concretos e uma ação visual por frase.
+Liste de 8 a 12 "pontosChave" (cenas visuais), não apenas 3.` : ""}
 Ângulo criativo (${angulo.anguloNome}): ${angulo.anguloGuia}
 Sugestão de nomes (se ficção): ${angulo.heroi} (herói) e ${angulo.rival} (rival). Se for história real, use os nomes reais.
 ${cenarioCustom.trim() ? `Cenário desejado: "${cenarioCustom.trim()}"` : ""}
@@ -742,10 +750,11 @@ export function generateScript(
   model?: string,
   formato: FormatoId = "automatico",
   cenarioCustom = "",
-  onProgress?: ProgressCallback
+  onProgress?: ProgressCallback,
+  estiloVideo: EstiloVideoId = "estudio"
 ): Promise<{ roteiro: ScriptData; provider: string; isDemo: boolean }> {
   return withSession(() =>
-    generateScriptImpl(pedido, duracaoAlvo, model, formato, cenarioCustom, onProgress)
+    generateScriptImpl(pedido, duracaoAlvo, model, formato, cenarioCustom, onProgress, estiloVideo)
   );
 }
 
@@ -755,7 +764,8 @@ async function generateScriptImpl(
   model?: string,
   formato: FormatoId = "automatico",
   cenarioCustom = "",
-  onProgress?: ProgressCallback
+  onProgress?: ProgressCallback,
+  estiloVideo: EstiloVideoId = "estudio"
 ): Promise<{ roteiro: ScriptData; provider: string; isDemo: boolean }> {
   const cleanPedido = pedido.trim() || "Um faroleiro que apaga a luz do farol de propósito";
   // Formato desconhecido (ex.: projeto salvo com um preset já removido) volta
@@ -764,21 +774,33 @@ async function generateScriptImpl(
     formato === "automatico" || !(formato in RECEITAS_FORMATO)
       ? detectarFormato(cleanPedido)
       : formato;
-  const targetPhrases = duracaoAlvo <= 22 ? 6 : duracaoAlvo >= 55 ? 14 : duracaoAlvo >= 40 ? 11 : 8;
-  const targetWords = Math.round(duracaoAlvo * 3);
+  const preset = ESTILOS_VIDEO[estiloVideo] || ESTILOS_VIDEO.estudio;
+  const alvoSec = estiloVideo === "estudio" ? duracaoAlvo : preset.duracao;
+  const targetWords = Math.round(alvoSec * preset.palavrasPorSegundo);
+  const targetPhrases =
+    estiloVideo === "estudio"
+      ? alvoSec <= 22
+        ? 6
+        : alvoSec >= 55
+          ? 14
+          : alvoSec >= 40
+            ? 11
+            : 8
+      : Math.max(8, Math.min(30, Math.round(targetWords / 10)));
 
   if (hasOpenCodeKey()) {
     const angulo = sortearAnguloENomes();
-    onProgress?.(1, 4, `1/4 · Planejando história (${RECEITAS_FORMATO[formatoEfetivo].nome})...`);
+    onProgress?.(1, 4, `1/4 · Planejando história (${RECEITAS_FORMATO[formatoEfetivo].nome} · ${preset.nome})...`);
     const { titulo, plano, pontosChave, modelUsed } = await planejarHistoriaIA(
       cleanPedido,
       formatoEfetivo,
       cenarioCustom,
       angulo,
-      model
+      model,
+      estiloVideo
     );
 
-    onProgress?.(2, 4, "2/4 · Escrevendo narração visual por beats (~3 palavras/s)...");
+    onProgress?.(2, 4, `2/4 · Escrevendo narração visual por beats (~${preset.palavrasPorSegundo} palavras/s)...`);
     let { frases: rawFrases } = await narrarPlanoIA(
       cleanPedido,
       plano,
@@ -848,6 +870,7 @@ async function generateScriptImpl(
         titulo,
         frases: frasesCalibradas,
         formato: formatoEfetivo,
+        estiloVideo,
         plano,
         ganchoNota: nota,
         ...(fatosVerificados?.length ? { fatosVerificados } : {}),
@@ -891,6 +914,7 @@ async function generateScriptImpl(
       titulo: cleanPedido.slice(0, 46),
       frases: baseFrases,
       formato: formatoEfetivo,
+      estiloVideo,
       plano: demoPlan,
       ganchoNota: pontuarGancho(baseFrases[0], cleanPedido),
     },
@@ -1752,10 +1776,11 @@ export function generateStoryboard(
   pedido = "",
   model?: string,
   cenarioCustom = "",
-  onProgress?: ProgressCallback
+  onProgress?: ProgressCallback,
+  estiloVideo: EstiloVideoId = "estudio"
 ): Promise<{ storyboard: Storyboard; provider: string; isDemo: boolean }> {
   return withSession(() =>
-    generateStoryboardImpl(titulo, frases, pedido, model, cenarioCustom, onProgress)
+    generateStoryboardImpl(titulo, frases, pedido, model, cenarioCustom, onProgress, estiloVideo)
   );
 }
 
@@ -1765,8 +1790,10 @@ async function generateStoryboardImpl(
   pedido = "",
   model?: string,
   cenarioCustom = "",
-  onProgress?: ProgressCallback
+  onProgress?: ProgressCallback,
+  estiloVideo: EstiloVideoId = "estudio"
 ): Promise<{ storyboard: Storyboard; provider: string; isDemo: boolean }> {
+  const preset = ESTILOS_VIDEO[estiloVideo] || ESTILOS_VIDEO.estudio;
   if (hasOpenCodeKey()) {
     const sys =
       "Você é diretor de fotografia e storyboard 3D. Use ESTRITAMENTE os valores permitidos do vocabulário. Responda APENAS com JSON válido.";
@@ -1820,6 +1847,10 @@ Regras importantes de direção cinematográfica:
 11. "texto" na tela deve ser curto: no máximo 2 palavras ou um número/ano. Nunca invente uma frase inteira. "textoQuadro" escreve na lousa (atividade "ensinar"); "textoPlaca" é o texto da placa na mão do ator.
 12. Use "objeto" para o objeto na mão do foco; "mostrar": true quando o personagem ergue esse objeto para a câmera. Para reações diferentes no mesmo plano, use "acoes": { "idDoAtor": "acao" } (o "acao" do plano vale para quem não estiver em "acoes"). Use no máximo 1 evento por plano e referencie apenas elementos existentes em "elementos".
 13. Todo "elemento", "modeloCustom" e "fenomeno" precisa de "lugar": o id da locação onde ele existe. Eventos só podem referenciar objetos da mesma locação do plano (freezer na câmara, caminhão na rua, fogo na biblioteca).
+${estiloVideo !== "estudio" ? `14. Estilo ${preset.nome}: ${preset.descricao}
+- Use ${preset.planosMin} a ${preset.planosMax} planos, com cenário 3D rico e multidão de figurantes.
+- Cada frase precisa de uma ação visual concreta; evite planos só de rosto falando.
+- Varie câmera, luz e lugar; use 2 a 3 locações.` : ""}
 
 Formato JSON:
 {
@@ -1877,6 +1908,7 @@ Formato JSON:
       frases,
       cenarioCustom
     );
+    baseSb.estiloVideo = estiloVideo;
 
     onProgress?.(4, 5, "4/5 · Passe do Diretor (ritmo, sub-planos por palavra e clímax)...");
     const directedSb = await aplicarDirecaoIA(baseSb, frases, modelUsed);
@@ -1896,8 +1928,10 @@ Formato JSON:
   onProgress?.(4, 5, "4/5 · Modo demonstração: ajustando enquadramentos...");
   onProgress?.(5, 5, "5/5 · Storyboard de demonstração pronto...");
 
+  const demo = buildRuleBasedStoryboard(titulo, frases, pedido, cenarioCustom);
+  demo.estiloVideo = estiloVideo;
   return {
-    storyboard: corrigirStoryboard(buildRuleBasedStoryboard(titulo, frases, pedido, cenarioCustom), frases),
+    storyboard: corrigirStoryboard(demo, frases),
     provider: "Modo Demonstração (sem OPENCODE_API_KEY)",
     isDemo: true,
   };

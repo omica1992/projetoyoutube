@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateStoryboard } from "@/lib/ai";
+import { ESTILOS_VIDEO, EstiloVideoId } from "@/lib/vocabulary";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -13,7 +14,12 @@ export async function POST(req: NextRequest) {
       modelo?: string;
       cenarioCustom?: string;
       slug?: string;
+      estiloVideo?: string;
     };
+    const estiloVideo: EstiloVideoId =
+      body.estiloVideo && body.estiloVideo in ESTILOS_VIDEO
+        ? (body.estiloVideo as EstiloVideoId)
+        : "estudio";
     const frases = Array.isArray(body.frases)
       ? body.frases.map((f) => String(f).trim()).filter(Boolean)
       : [];
@@ -41,7 +47,8 @@ export async function POST(req: NextRequest) {
               body.pedido || "",
               body.modelo,
               body.cenarioCustom || "",
-              (step, total, label) => send("stage", { step, total, label })
+              (step, total, label) => send("stage", { step, total, label }),
+              estiloVideo
             );
             send("done", result);
           } catch (err) {
@@ -68,7 +75,9 @@ export async function POST(req: NextRequest) {
       frases,
       body.pedido || "",
       body.modelo,
-      body.cenarioCustom || ""
+      body.cenarioCustom || "",
+      undefined,
+      estiloVideo
     );
 
     // Props automáticos: extrai objetos citados nas frases e busca GLB CC0

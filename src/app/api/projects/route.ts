@@ -42,6 +42,7 @@ export async function POST(req: NextRequest) {
       roteiro?: ScriptData | null;
       storyboard?: Storyboard | null;
       tempos?: TimingsData | null;
+      estado?: ProjectData["estado"];
     };
 
     const titulo = body.titulo?.trim() || body.roteiro?.titulo?.trim() || body.pedido?.trim().slice(0, 48) || "Novo Vídeo 3D";
@@ -58,6 +59,7 @@ export async function POST(req: NextRequest) {
       storyboard: body.storyboard ?? null,
       tempos: body.tempos ?? null,
       estado: {
+        ...(body.estado || {}),
         etapa: body.storyboard ? "storyboard" : body.roteiro ? "roteiro" : "ideia",
       },
       createdAt: now,
