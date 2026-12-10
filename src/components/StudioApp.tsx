@@ -28,6 +28,7 @@ import StepStoryboard from "./StepStoryboard";
 import StepVideo from "./StepVideo";
 import StudioViewport from "./StudioViewport";
 import { getMediaUrl } from "@/lib/mediaClient";
+import { gerarNarracaoCompleta } from "@/lib/ttsClient";
 
 type Etapa = "ideia" | "roteiro" | "storyboard" | "video";
 
@@ -343,18 +344,12 @@ export default function StudioApp() {
           total: 5,
           label: "5/5 · Sintetizando narração e alinhando tempos por palavra...",
         });
-        const ttsRes = await fetch("/api/tts", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ slug: activeSlug, frases: roteiro.frases, voz }),
-        });
-        const ttsData = await ttsRes.json();
-        if (!ttsRes.ok) {
-          throw new Error(ttsData.error || "Falha ao sintetizar narração.");
-        }
-        setTempos(ttsData.tempos);
-        setAudioUrl(ttsData.audioUrl);
-        setProviderVoz(ttsData.provider || "");
+        const r = await gerarNarracaoCompleta(activeSlug, roteiro.frases, voz, (fase) =>
+          setStageProgress((p) => (p ? { ...p, label: fase } : p))
+        );
+        setTempos(r.tempos as typeof tempos);
+        setAudioUrl(r.audioUrl);
+        setProviderVoz(r.provider);
       }
 
       setCurrentFrame(0);
@@ -375,17 +370,11 @@ export default function StudioApp() {
     try {
       const activeSlug =
         slug || (await ensureProjectSaved(roteiro.titulo, pedido, roteiro, storyboard, etapa));
-      const res = await fetch("/api/tts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ slug: activeSlug, frases: roteiro.frases, voz }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Falha ao gerar narração");
-      setTempos(data.tempos);
-      setAudioUrl(data.audioUrl);
-      setProviderVoz(data.provider || "");
-      setStatusBanner(`Áudio atualizado (${data.provider})`);
+      const r = await gerarNarracaoCompleta(activeSlug, roteiro.frases, voz);
+      setTempos(r.tempos as typeof tempos);
+      setAudioUrl(r.audioUrl);
+      setProviderVoz(r.provider);
+      setStatusBanner(`Áudio atualizado (${r.provider})`);
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : "Erro ao gerar narração.");
     } finally {

@@ -14,6 +14,7 @@ import CartoonScriptCard from "./CartoonScriptCard";
 import StepStoryboard from "./StepStoryboard";
 import StepVideo from "./StepVideo";
 import { getMediaUrl } from "@/lib/mediaClient";
+import { gerarNarracaoCompleta } from "@/lib/ttsClient";
 import {
   FORMATOS,
   FormatoId,
@@ -405,16 +406,12 @@ export default function CartoonStudio() {
         );
         if (activeSlug) {
           setActiveTask((t) => (t ? { ...t, detail: "Sintetizando narração e alinhando tempos..." } : t));
-          const ttsRes = await fetch("/api/tts", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ slug: activeSlug, frases: roteiro.frases, voz }),
-          });
-          const ttsData = await ttsRes.json();
-          if (!ttsRes.ok) throw new Error(ttsData.error || "Falha ao sintetizar narração.");
-          setTempos(ttsData.tempos);
-          setAudioUrl(ttsData.audioUrl);
-          setProviderVoz(ttsData.provider || "");
+          const r = await gerarNarracaoCompleta(activeSlug, roteiro.frases, voz, (fase) =>
+            setActiveTask((t) => (t ? { ...t, detail: fase } : t))
+          );
+          setTempos(r.tempos as typeof tempos);
+          setAudioUrl(r.audioUrl);
+          setProviderVoz(r.provider);
         }
         setStatusBanner(`Storyboard (${sbData.provider}) pronto!`);
       } finally {
@@ -431,17 +428,13 @@ export default function CartoonStudio() {
         const activeSlug =
           slug || (await ensureProjectSaved(roteiro.titulo, pedido, roteiro, storyboard, "video"));
         setActiveTask((t) => (t ? { ...t, detail: "Chamando Google AI Studio TTS..." } : t));
-        const res = await fetch("/api/tts", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ slug: activeSlug, frases: roteiro.frases, voz }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Falha ao gerar narração.");
-        setTempos(data.tempos);
-        setAudioUrl(data.audioUrl);
-        setProviderVoz(data.provider || "");
-        setStatusBanner(`Áudio atualizado (${data.provider})`);
+        const r = await gerarNarracaoCompleta(activeSlug, roteiro.frases, voz, (fase) =>
+          setActiveTask((t) => (t ? { ...t, detail: fase } : t))
+        );
+        setTempos(r.tempos as typeof tempos);
+        setAudioUrl(r.audioUrl);
+        setProviderVoz(r.provider);
+        setStatusBanner(`Áudio atualizado (${r.provider})`);
       } finally {
         setLoadingVoice(false);
       }

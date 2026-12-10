@@ -71,36 +71,13 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      // Acompanha até o worker gravar o áudio no projeto.
-      const t0 = Date.now();
-      for (;;) {
-        await new Promise((res) => setTimeout(res, 3000));
-        const st = (await fetch(`${RENDER_WORKER_URL}/tts/${encodeURIComponent(slug)}`)
-          .then((x) => x.json())
-          .catch(() => ({}))) as { status?: string; error?: string; progresso?: string };
-        if (st.status === "erro") {
-          return NextResponse.json(
-            { error: `A narração falhou no servidor: ${st.error || "sem detalhe."}` },
-            { status: 500 }
-          );
-        }
-        if (st.status === "ok") break;
-        if (Date.now() - t0 > 8 * 60 * 1000) {
-          return NextResponse.json(
-            { error: "A narração não terminou em 8 minutos. Verifique o worker no servidor." },
-            { status: 504 }
-          );
-        }
-      }
-
-      const atualizado = await getProject(slug);
-      if (!atualizado) {
-        return NextResponse.json({ error: "Projeto não encontrado." }, { status: 404 });
-      }
+      // Só enfileira: a Vercel Hobby corta a função em 60s e a narração leva
+      // ~100s. O cliente acompanha em GET (mesmo padrão do render).
       return NextResponse.json({
-        tempos: atualizado.tempos,
-        audioUrl: `/api/projects/${slug}/media/voz.wav?t=${Date.now()}`,
-        provider: atualizado.estado?.providerVoz || "Google AI Studio (servidor)",
+        ok: true,
+        remoto: true,
+        status: data.status || "gerando",
+        mensagem: "Narração enfileirada no servidor. Acompanhe em GET /api/tts?slug=...",
       });
     }
 
@@ -129,4 +106,28 @@ export async function POST(req: NextRequest) {
     const status = err instanceof TtsQuotaError || /quota/i.test(mensagem) ? 429 : 500;
     return NextResponse.json({ error: mensagem }, { status });
   }
+}
+
+/** GET /api/tts?slug=... — status da narração no worker (modo nuvem). */
+export async function GET(req: NextRequest) {
+  const slug = req.nextUrl.searchParams.get("slug")?.trim();
+  if (!slug) {
+    return NextResponse.json({ error: "Informe o slug do projeto." }, { status: 400 });
+  }
+
+  if (RENDER_WORKER_URL) {
+    const st = (await fetch(`${RENDER_WORKER_URL}/tts/${encodeURIComponent(slug)}`)
+      .then((r) => r.json())
+      .catch(() => ({}))) as { status?: string; error?: string; progresso?: string };
+    return NextResponse.json(st);
+  }
+
+  const project = await getProject(slug);
+  if (!project) {
+    return NextResponse.json({ error: "Projeto não encontrado." }, { status: 404 });
+  }
+  return NextResponse.json({
+    status: project.tempos ? "ok" : "vazio",
+    duracao: project.tempos?.duracao || 0,
+  });
 }
