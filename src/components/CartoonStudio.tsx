@@ -16,6 +16,8 @@ import StepVideo from "./StepVideo";
 import { getMediaUrl } from "@/lib/mediaClient";
 import { gerarNarracaoCompleta } from "@/lib/ttsClient";
 import {
+  ESTILOS_VIDEO,
+  EstiloVideoId,
   FORMATOS,
   FormatoId,
   GeminiVoiceId,
@@ -132,6 +134,7 @@ export default function CartoonStudio() {
   const [pedido, setPedido] = useState("");
   const [cenarioCustom, setCenarioCustom] = useState("");
   const [formato, setFormato] = useState<FormatoId>("automatico");
+  const [estiloVideo, setEstiloVideo] = useState<EstiloVideoId>("estudio");
   const [duracaoAlvo, setDuracaoAlvo] = useState(30);
   const [roteiro, setRoteiro] = useState<ScriptData | null>(null);
   const [storyboard, setStoryboard] = useState<Storyboard | null>(null);
@@ -284,6 +287,7 @@ export default function CartoonStudio() {
           cenarioCustom,
           roteiro: nextRoteiro,
           storyboard: nextStoryboard,
+          estado: { estiloVideo },
         }),
       });
       const data = await res.json();
@@ -304,7 +308,7 @@ export default function CartoonStudio() {
         cenarioCustom,
         roteiro: nextRoteiro,
         storyboard: nextStoryboard,
-        estado: { etapa: nextEtapa, modeloIA, voz },
+        estado: { etapa: nextEtapa, modeloIA, voz, estiloVideo },
       }),
     }).catch(() => {});
     refreshProjects();
@@ -340,7 +344,7 @@ export default function CartoonStudio() {
       try {
         const data = await consumeSse<{ roteiro: ScriptData; provider: string }>(
           "/api/ai/script?stream=1",
-          { pedido: texto, duracaoAlvo, modelo: modeloIA, formato, cenarioCustom },
+          { pedido: texto, duracaoAlvo, modelo: modeloIA, formato, cenarioCustom, estiloVideo },
           (p) => {
             setStageProgress(p);
             setActiveTask((t) => (t ? { ...t, detail: p.label, step: p.step, total: p.total } : t));
@@ -363,6 +367,7 @@ export default function CartoonStudio() {
     const tituloBase = pedido.trim() ? pedido.trim().slice(0, 48) : "Minha História 3D";
     const manualScript: ScriptData = {
       titulo: tituloBase,
+      estiloVideo,
       frases: [
         pedido.trim() || "Escreva aqui a primeira frase de gancho do seu vídeo.",
         "Desenvolva o conflito ou a curiosidade principal desta cena.",
@@ -390,6 +395,7 @@ export default function CartoonStudio() {
             pedido,
             modelo: modeloIA,
             cenarioCustom,
+            estiloVideo,
           },
           (p) => {
             setStageProgress(p);
@@ -405,6 +411,26 @@ export default function CartoonStudio() {
           "storyboard"
         );
         if (activeSlug) {
+          // objetos 3D realistas (Mint CC0): depois de salvar, porque o slug
+          // do projeto só existe agora
+          setActiveTask((t) => (t ? { ...t, detail: "Escolhendo objetos 3D realistas..." } : t));
+          try {
+            const pr = await fetch("/api/props/aplicar", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                slug: activeSlug,
+                texto: [roteiro.titulo, pedido, ...roteiro.frases].filter(Boolean).join(" "),
+              }),
+            });
+            if (pr.ok) {
+              const pd = (await pr.json()) as { storyboard?: Storyboard; adicionados?: number };
+              if (pd.storyboard) setStoryboard(pd.storyboard);
+            }
+          } catch {
+            // sem props: o storyboard continua válido
+          }
+
           setActiveTask((t) => (t ? { ...t, detail: "Sintetizando narração e alinhando tempos..." } : t));
           const r = await gerarNarracaoCompleta(activeSlug, roteiro.frases, voz, (fase) =>
             setActiveTask((t) => (t ? { ...t, detail: fase } : t))
@@ -457,6 +483,8 @@ export default function CartoonStudio() {
     }
     setProviderVoz(p.estado?.providerVoz || "");
     if (p.estado?.voz) setVoz(p.estado.voz);
+    const estiloSalvo = p.estado?.estiloVideo || p.roteiro?.estiloVideo;
+    if (estiloSalvo) setEstiloVideo(estiloSalvo);
     setIdeas(null);
     setErrorBanner("");
     setStatusBanner("");
@@ -467,6 +495,8 @@ export default function CartoonStudio() {
     setPedido("");
     setCenarioCustom("");
     setFormato("automatico");
+    setEstiloVideo("estudio");
+    setDuracaoAlvo(30);
     setRoteiro(null);
     setStoryboard(null);
     setTempos(null);
@@ -964,8 +994,29 @@ export default function CartoonStudio() {
                     </select>
                   </label>
                   <label>
+                    Estilo{" "}
+                    <select
+                      value={estiloVideo}
+                      onChange={(e) => {
+                        const id = e.target.value as EstiloVideoId;
+                        setEstiloVideo(id);
+                        setDuracaoAlvo(ESTILOS_VIDEO[id].duracao);
+                      }}
+                    >
+                      {Object.entries(ESTILOS_VIDEO).map(([id, v]) => (
+                        <option key={id} value={id}>
+                          {v.nome}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
                     Duração{" "}
-                    <select value={duracaoAlvo} onChange={(e) => setDuracaoAlvo(Number(e.target.value))}>
+                    <select
+                      value={duracaoAlvo}
+                      disabled={estiloVideo !== "estudio"}
+                      onChange={(e) => setDuracaoAlvo(Number(e.target.value))}
+                    >
                       {[20, 30, 45, 60].map((s) => (
                         <option key={s} value={s}>
                           {s} s
@@ -995,6 +1046,19 @@ export default function CartoonStudio() {
                     <Film size={15} /> IA escreve o roteiro
                   </button>
                 </div>
+                {estiloVideo !== "estudio" && (
+                  <p
+                    style={{
+                      flexBasis: "100%",
+                      margin: "2px 0 0",
+                      fontSize: 11,
+                      lineHeight: 1.5,
+                      color: "var(--mut)",
+                    }}
+                  >
+                    {ESTILOS_VIDEO[estiloVideo].nome}: {ESTILOS_VIDEO[estiloVideo].descricao}
+                  </p>
+                )}
               </div>
             </div>
           </form>
