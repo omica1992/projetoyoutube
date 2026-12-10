@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getProject, saveMedia, updateProject } from "@/lib/storage";
-import { synthesizeNarration } from "@/lib/tts";
+import { synthesizeNarration, TtsQuotaError } from "@/lib/tts";
 import { GeminiVoiceId, VOZES_GEMINI } from "@/lib/vocabulary";
 
 export const runtime = "nodejs";
@@ -74,9 +74,8 @@ export async function POST(req: NextRequest) {
       provider,
     });
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Falha ao gerar voz." },
-      { status: 500 }
-    );
+    const mensagem = err instanceof Error ? err.message : "Falha ao gerar voz.";
+    const status = err instanceof TtsQuotaError || /quota/i.test(mensagem) ? 429 : 500;
+    return NextResponse.json({ error: mensagem }, { status });
   }
 }

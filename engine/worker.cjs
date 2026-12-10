@@ -116,6 +116,21 @@ function buildScriptFromProject(row) {
   };
 }
 
+/** Marca o projeto como tendo vídeo (estado mesclado no banco). */
+async function marcarTemVideo(slug) {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/projects?slug=eq.${encodeURIComponent(slug)}&select=estado`, {
+    headers: { apikey: SERVICE_ROLE, Authorization: `Bearer ${SERVICE_ROLE}` },
+  });
+  if (!r.ok) return;
+  const rows = await r.json();
+  const estado = { ...(rows[0]?.estado || {}), temVideo: true, ultimaExportacao: new Date().toISOString() };
+  await fetch(`${SUPABASE_URL}/rest/v1/projects?slug=eq.${encodeURIComponent(slug)}`, {
+    method: 'PATCH',
+    headers: { apikey: SERVICE_ROLE, Authorization: `Bearer ${SERVICE_ROLE}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+    body: JSON.stringify({ estado }),
+  }).catch(() => {});
+}
+
 /** Sobe um arquivo para o bucket studio-media via Storage API. */
 async function uploadToSupabase(slug, fileName, filePath, contentType) {
   const data = fs.readFileSync(filePath);
@@ -133,6 +148,7 @@ async function uploadToSupabase(slug, fileName, filePath, contentType) {
 
 async function doRender(slug) {
   const st = ACTIVE.get(slug);
+  if (!st) return;
   try {
     st.status = 'preparando';
     const { voicePath } = await fetchProject(slug);
@@ -154,22 +170,57 @@ async function doRender(slug) {
     st.status = 'subindo';
     const mp4Path = path.join(OUT_ROOT, slug, 'video.mp4');
     const url = await uploadToSupabase(slug, 'video.mp4', mp4Path, 'video/mp4');
-    st.status = 'ok';
+    await marcarTemVideo(slug);
     st.videoUrl = url;
     st.finished = new Date().toISOString();
+    st.status = 'ok';
     fs.rmSync(path.join(OUT_ROOT, slug), { recursive: true, force: true });
     fs.rmSync(path.join(ENGINE_ROOT, '.data', 'projects', slug), { recursive: true, force: true });
     if (voicePath) fs.rmSync(voicePath, { force: true });
   } catch (e) {
     st.status = 'erro';
     st.error = e instanceof Error ? e.message : String(e);
+    // Não deixa o slug travado: um render que falha tem de poder ser retentado.
+    setTimeout(() => ACTIVE.delete(slug), 10 * 60 * 1000).unref();
   }
+}
+
+// Fila serial: 8 GB de RAM não sustentam 3 Chrome+ffmpeg ao mesmo tempo
+// (o OOM matava o serviço no meio do render). Um vídeo por vez.
+const FILA = [];
+let rodando = false;
+
+async function processarFila() {
+  if (rodando) return;
+  rodando = true;
+  try {
+    while (FILA.length) {
+      const slug = FILA.shift();
+      const st = ACTIVE.get(slug);
+      if (!st || st.status !== 'na-fila') continue;
+      try {
+        await doRender(slug);
+      } catch (e) {
+        st.status = 'erro';
+        st.error = e instanceof Error ? e.message : String(e);
+        setTimeout(() => ACTIVE.delete(slug), 10 * 60 * 1000).unref();
+      }
+    }
+  } finally {
+    rodando = false;
+  }
+}
+
+function enfileirar(slug, st) {
+  if (!FILA.includes(slug)) FILA.push(slug);
+  st.fila = FILA.length;
+  processarFila().catch(() => {});
 }
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   if (req.method === 'GET' && url.pathname === '/health') {
-    return json(res, 200, { ok: true, ativos: ACTIVE.size });
+    return json(res, 200, { ok: true, ativos: ACTIVE.size, naFila: FILA.length, rodando });
   }
   if (req.method === 'POST' && url.pathname === '/render') {
     let body = '';
@@ -178,10 +229,14 @@ const server = http.createServer((req, res) => {
       try {
         const { slug } = JSON.parse(body || '{}');
         if (!slug) return json(res, 400, { error: 'Informe slug.' });
-        if (ACTIVE.has(slug)) return json(res, 202, { ...ACTIVE.get(slug) });
-        const st = { started: new Date().toISOString(), status: 'preparando' };
+        const existente = ACTIVE.get(slug);
+        // "ok" é terminal: um novo POST significa "exportar de novo".
+        if (existente && existente.status !== 'ok' && existente.status !== 'erro') {
+          return json(res, 202, { ...existente });
+        }
+        const st = { started: new Date().toISOString(), status: 'na-fila' };
         ACTIVE.set(slug, st);
-        doRender(slug).catch(() => {});
+        enfileirar(slug, st);
         return json(res, 202, st);
       } catch (e) {
         return json(res, 400, { error: e.message });
@@ -193,7 +248,8 @@ const server = http.createServer((req, res) => {
     const slug = url.pathname.split('/')[2];
     const st = ACTIVE.get(slug);
     if (!st) return json(res, 404, { error: 'Nenhum render para esse slug. Dispare POST /render.' });
-    return json(res, 200, st);
+    const posicao = FILA.indexOf(slug);
+    return json(res, 200, posicao >= 0 ? { ...st, fila: posicao + 1 } : st);
   }
   res.writeHead(404); res.end();
 });

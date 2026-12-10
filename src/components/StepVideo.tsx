@@ -46,6 +46,7 @@ export default function StepVideo({
   );
   const [savedVideoLoading, setSavedVideoLoading] = useState(false);
   const [elapsed, setElapsed] = useState(0);
+  const [fase, setFase] = useState("");
 
   // Ao abrir um projeto que já tem MP4 salvo, mostra o último vídeo em vez de
   // começar vazio. Depende de slug/savedAt para recarregar depois de um novo export.
@@ -73,35 +74,101 @@ export default function StepVideo({
   async function handleExport() {
     setErrorMsg("");
     setExporting(true);
+    setFase("Enviando para o servidor de render...");
     const t0 = performance.now();
+    const tick = setInterval(() => setElapsed(Math.round((performance.now() - t0) / 1000)), 500);
+
+    const base = `/api/projects/${encodeURIComponent(slug)}/render`;
+    const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
     try {
-      // O render agora roda no servidor com o motor 3D novo (Chrome headless +
-      // ffmpeg). O navegador só acompanha o tempo decorrido.
-      const tick = setInterval(() => setElapsed(Math.round((performance.now() - t0) / 1000)), 500);
-
-      const res = await fetch(`/api/projects/${encodeURIComponent(slug)}/render`, {
+      const res = await fetch(base, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ largura: 1080, fps: 30 }),
       });
-      clearInterval(tick);
-
       const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        remoto?: boolean;
+        status?: string;
+        mensagem?: string;
         url?: string;
         duracao?: number;
         quadros?: number;
-        largura?: number;
-        altura?: number;
-        fps?: number;
         bytes?: number;
         error?: string;
       };
 
-      if (!res.ok || !data.url) {
-        throw new Error(data.error || `O render falhou (HTTP ${res.status}).`);
+      if (!res.ok) {
+        throw new Error(data.error || `Não foi possível iniciar o render (HTTP ${res.status}).`);
       }
 
+      // Modo nuvem: o POST só enfileira no worker. Acompanha o status até o
+      // arquivo estar no storage — antes o cliente lia a falta de "url" como
+      // falha ("render falhou (HTTP 200)").
+      if (data.remoto) {
+        let pronto = false;
+        let ultimoStatus = data.status || "na-fila";
+        let semStatus = 0;
+        for (;;) {
+          await esperar(4000);
+          const resposta = await fetch(base);
+          const st = (await resposta.json().catch(() => ({}))) as {
+            status?: string;
+            error?: string;
+            fila?: number;
+          };
+          // Worker reiniciado perde a memória dos jobs: sem status por várias
+          // consultas seguidas, é falha de verdade — não adianta esperar.
+          if (!st.status) {
+            if (++semStatus >= 15) {
+              throw new Error(
+                st.error
+                  ? `O servidor de render perdeu este job: ${st.error}`
+                  : "O servidor de render não respondeu por 1 minuto. Verifique o worker (systemctl status render-worker)."
+              );
+            }
+          } else {
+            semStatus = 0;
+          }
+          ultimoStatus = st.status || ultimoStatus;
+          setFase(
+            ultimoStatus === "na-fila"
+              ? st.fila && st.fila > 1
+                ? `Na fila do servidor (${st.fila}º da fila)...`
+                : "Na fila do servidor..."
+              : ultimoStatus === "preparando"
+                ? "Baixando roteiro e voz no servidor..."
+                : ultimoStatus === "subindo"
+                  ? "Enviando o MP4 para o storage..."
+                  : "Renderizando quadros no motor 3D..."
+          );
+          if (ultimoStatus === "erro") {
+            throw new Error(`O servidor falhou ao renderizar: ${st.error || "sem detalhe."}`);
+          }
+          if (ultimoStatus === "ok") {
+            pronto = true;
+            break;
+          }
+          if (performance.now() - t0 > 3 * 60 * 60 * 1000) {
+            throw new Error("O render passou de 3 horas. Verifique o worker no servidor.");
+          }
+        }
+        if (!pronto) throw new Error("Render não concluiu.");
+
+        const url = await getMediaUrl(slug, "video.mp4");
+        if (!url) throw new Error("O vídeo foi renderizado mas não foi encontrado no storage.");
+        setMp4Url(url);
+        setSheetUrl(null);
+        setExportStats({ durationSec: tempos?.duracao || 0, frames: tempos?.quadros || 0, lufs: -14 });
+        onVideoSaved?.();
+        return;
+      }
+
+      // Modo local: a resposta já traz o MP4 pronto.
+      if (!data.url) {
+        throw new Error(data.error || `O render falhou (HTTP ${res.status}).`);
+      }
       setMp4Url(`${data.url}`);
       setSheetUrl(null);
       setExportStats({
@@ -113,7 +180,9 @@ export default function StepVideo({
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Erro ao renderizar o vídeo.");
     } finally {
+      clearInterval(tick);
       setElapsed(0);
+      setFase("");
       setExporting(false);
     }
   }
@@ -262,7 +331,7 @@ export default function StepVideo({
         {exporting && (
           <div className="mt-4 space-y-1.5">
             <div className="flex justify-between font-mono text-[11px] text-slate-300">
-              <span>Renderizando no motor 3D (Chrome headless + ffmpeg)...</span>
+              <span>{fase || "Renderizando no motor 3D (Chrome headless + ffmpeg)..."}</span>
               <span>{elapsed}s</span>
             </div>
             <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.08]">

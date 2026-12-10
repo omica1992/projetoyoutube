@@ -4,6 +4,17 @@ import { GeminiVoiceId, PhraseTiming, TimingsData, WordTiming } from "./vocabula
 const SAMPLE_RATE = 24000;
 const FPS = 30;
 
+/** Quota do Google esgotada — não adianta repetir na mesma hora. */
+export class TtsQuotaError extends Error {
+  constructor(message: string) {
+    super(
+      "A quota do Google AI Studio TTS acabou (HTTP 429). Espere o limite renovar (normalmente 1 minuto a 1 dia, conforme o plano) ou use outra chave GEMINI_API_KEY. Roteiro e vídeo continuam salvos.",
+    );
+    this.name = "TtsQuotaError";
+    this.cause = message;
+  }
+}
+
 export function hasGeminiTtsKey(): boolean {
   return Boolean(getSecretEnv("GEMINI_API_KEY"));
 }
@@ -185,11 +196,23 @@ async function synthesizeGeminiPhrase(frase: string, voz: GeminiVoiceId): Promis
       });
       if (!res.ok) {
         const msg = await res.text().catch(() => "");
-        if ((res.status === 429 || res.status >= 500) && attempt < 2) {
-          await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+        if (res.status === 429) {
+          // Quota: espera o que o Google mandar (Retry-After) antes de desistir.
+          const retryAfter = Number(res.headers.get("retry-after"));
+          if (attempt < 2) {
+            const espera = Number.isFinite(retryAfter) && retryAfter > 0
+              ? Math.min(retryAfter, 20) * 1000
+              : 2500 * Math.pow(2, attempt);
+            await new Promise((r) => setTimeout(r, espera));
+            continue;
+          }
+          throw new TtsQuotaError(msg);
+        }
+        if (res.status >= 500 && attempt < 2) {
+          await new Promise((r) => setTimeout(r, 1500 * Math.pow(2, attempt)));
           continue;
         }
-        throw new Error(`Gemini TTS respondeu ${res.status}: ${msg.slice(0, 200)}`);
+        throw new Error(`Gemini TTS respondeu ${res.status}: ${msg.slice(0, 300)}`);
       }
       const json = (await res.json()) as {
         candidates?: Array<{
@@ -206,8 +229,9 @@ async function synthesizeGeminiPhrase(frase: string, voz: GeminiVoiceId): Promis
       }
       return trimSilenceInt16(pcm);
     } catch (err) {
+      if (err instanceof TtsQuotaError) throw err;
       lastErr = err;
-      if (attempt < 2) await new Promise((r) => setTimeout(r, 1200 * (attempt + 1)));
+      if (attempt < 2) await new Promise((r) => setTimeout(r, 1200 * Math.pow(2, attempt)));
     }
   }
   throw lastErr instanceof Error ? lastErr : new Error("Falha no Gemini TTS.");
@@ -250,6 +274,9 @@ const pcmList: (Int16Array | null)[] = [];
 const LOTE = 4;
 for (let base = 0; base < frases.length; base += LOTE) {
   const pedacos = frases.slice(base, base + LOTE).map((f) => f.trim());
+  // Sem fallback silencioso: se uma frase falhar, a narração inteira falha.
+  // Antes, a frase virava um bipe de demonstração e o vídeo saía com áudio
+  // errado sem ninguém perceber.
   const resultados = await Promise.all(
     pedacos.map(async (texto, j) => {
       const idx = base + j;
@@ -258,15 +285,13 @@ for (let base = 0; base < frases.length; base += LOTE) {
       try {
         return await synthesizeGeminiPhrase(texto, voz);
       } catch (err) {
-        if (idx === 0) throw err;
-        return null; // fallback por frase abaixo
+        const motivo = err instanceof Error ? err.message : String(err);
+        throw new Error(`Falha na frase ${idx + 1} ("${texto.slice(0, 40)}..."): ${motivo}`);
       }
     })
   );
   for (let j = 0; j < pedacos.length; j++) {
-    const idx = base + j;
-    const pcm = resultados[j] ?? (useGemini && idx !== 0 ? synthesizeDemoPhrase(pedacos[j]) : null);
-    pcmList[idx] = pcm;
+    pcmList[base + j] = resultados[j];
   }
 }
 
