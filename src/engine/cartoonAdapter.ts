@@ -150,6 +150,8 @@ const FORMA_FENOMENO: Record<string, string> = {
   fogo: "fogo",
   meteoro: "meteoro",
   vulcao: "vulcao",
+  portal: "coluna",
+  feixe: "coluna",
   chuva_objetos: "meteoro",
   explosao_luz: "meteoro",
   nuvem_energia: "fogo",

@@ -1451,6 +1451,181 @@ export function normalizeStoryboard(
   };
 }
 
+// Elementos que o motor coloca naturalmente em interior/exterior. Serve para
+// dar `lugar` a quem a IA esqueceu, em vez de o adaptador jogar tudo na
+// primeira locação (freezer e caminhão paravam dentro da biblioteca).
+const ELEMENTOS_INTERIOR = new Set<ElementoTipo>(["mesa", "computador", "bau", "cofre", "quadro", "espelho", "vaso"]);
+const ELEMENTOS_INTERIOR_FIM = new Set<ElementoTipo>(["bau", "cofre", "espelho", "vaso"]);
+const ELEMENTOS_EXTERIOR = new Set<ElementoTipo>([
+  "predio", "carro", "pedra", "foguete", "placa", "arvore", "palmeira",
+  "ponte", "estatua", "montanha", "navio", "farol", "trem", "carroca", "canhao",
+  "palacio", "castelo", "muralha", "sino",
+]);
+
+const semAcento = (s: string) =>
+  s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/**
+ * Etapa de QA/correção do storyboard: preenche `lugar` em elementos/modelos/
+ * fenômenos, move eventos para a locação do plano e avisa quando o foco ou o
+ * elenco não fecha. Não reescreve a história; corrige a geografia da cena.
+ */
+export function corrigirStoryboard(sb: Storyboard, frases: string[]): Storyboard {
+  const lugares = sb.lugares?.length
+    ? sb.lugares
+    : [{ id: "principal", nome: sb.cenario, cenario: sb.cenario }];
+  const ids = new Set(lugares.map((l) => l.id));
+  const interiores = lugares.filter((l) => l.tipo === "interior");
+  const exteriores = lugares.filter((l) => l.tipo !== "interior");
+  const primeiroInterior = interiores[0]?.id || lugares[0].id;
+  const ultimoInterior = interiores[interiores.length - 1]?.id || primeiroInterior;
+  const primeiroExterior = exteriores[0]?.id || ultimoInterior;
+
+  const avisos: string[] = [];
+  const elementos = sb.elementos.map((e) => ({ ...e }));
+  const modelos = (sb.modelosCustom || []).map((m) => ({ ...m }));
+  const fenomenos = (sb.fenomenos || []).map((f) => ({ ...f }));
+  const planos = sb.planos.map((p) => ({
+    ...p,
+    eventos: (p.eventos || []).map((ev) => ({ ...ev })),
+  }));
+
+  const valido = (lugar?: string) => Boolean(lugar && ids.has(lugar));
+  const acharAlvo = (chave: string) =>
+    elementos.find((e) => e.id === chave) ||
+    elementos.find((e) => e.tipo === chave) ||
+    modelos.find((m) => m.id === chave) ||
+    fenomenos.find((f) => f.id === chave);
+
+  const refsDoElemento = (id: string, tipo: string) =>
+    planos.filter((p) =>
+      (p.eventos || []).some((ev) => ev.elemento === id || ev.elemento === tipo)
+    );
+
+  const inferirElemento = (e: (typeof elementos)[number]): string => {
+    const refs = refsDoElemento(e.id, e.tipo);
+    if (refs[0] && valido(refs[0].lugar)) return refs[0].lugar!;
+    if (ELEMENTOS_INTERIOR_FIM.has(e.tipo)) return ultimoInterior;
+    if (ELEMENTOS_INTERIOR.has(e.tipo)) return primeiroInterior;
+    if (ELEMENTOS_EXTERIOR.has(e.tipo)) return primeiroExterior;
+    if (e.tipo === "fogueira") return primeiroInterior;
+    return primeiroInterior;
+  };
+
+  const inferirModelo = (m: (typeof modelos)[number]): string => {
+    const refs = planos.filter((p) =>
+      (p.eventos || []).some((ev) => ev.elemento === m.id)
+    );
+    if (refs[0] && valido(refs[0].lugar)) return refs[0].lugar!;
+    const t = semAcento(String(m.nome || ""));
+    if (/congel|freezer|camara|restaur|gelo|frio/.test(t)) return ultimoInterior;
+    if (/caminh|carro|onibus|trem|rua|patio|extern/.test(t)) return primeiroExterior;
+    if (/fog|incend|chama/.test(t)) return primeiroInterior;
+    return ultimoInterior;
+  };
+
+  const inferirFenomeno = (f: (typeof fenomenos)[number]): string => {
+    const frasesDoFenomeno = Array.isArray(f.frases) ? f.frases : [];
+    for (const fi of frasesDoFenomeno) {
+      const p = planos.find((pl) => pl.frase === fi && valido(pl.lugar));
+      if (p) return p.lugar!;
+    }
+    const t = semAcento(String(f.nome || f.tipo || ""));
+    if (/fog|incend|chama/.test(t) || f.tipo === "fogo") return primeiroInterior;
+    if (/luz|feixe|portal|energia|renasc/.test(t)) return ultimoInterior;
+    return primeiroInterior;
+  };
+
+  for (const e of elementos) {
+    if (valido(e.lugar)) continue;
+    const antes = e.lugar;
+    e.lugar = inferirElemento(e);
+    avisos.push(
+      `Elemento "${e.id}"${antes ? ` (${antes})` : ""} sem locação válida; colocado em "${e.lugar}".`
+    );
+  }
+  for (const m of modelos) {
+    if (valido(m.lugar)) continue;
+    const antes = m.lugar;
+    m.lugar = inferirModelo(m);
+    avisos.push(
+      `Modelo "${m.nome || m.id}"${antes ? ` (${antes})` : ""} sem locação válida; colocado em "${m.lugar}".`
+    );
+  }
+  for (const f of fenomenos) {
+    if (valido(f.lugar)) continue;
+    f.lugar = inferirFenomeno(f);
+    avisos.push(`Fenômeno "${f.nome || f.id}" sem locação válida; colocado em "${f.lugar}".`);
+  }
+
+  // Eventos: o alvo precisa existir e estar na mesma locação do plano.
+  for (const p of planos) {
+    p.eventos = (p.eventos || []).filter((ev) => {
+      const alvo = acharAlvo(ev.elemento);
+      if (!alvo) {
+        avisos.push(`Plano ${p.frase + 1}: evento "${ev.acao}" aponta para "${ev.elemento}", que não existe. Removido.`);
+        return false;
+      }
+      const alvoLugar = (alvo as { lugar?: string }).lugar;
+      if (p.lugar && alvoLugar && alvoLugar !== p.lugar) {
+        (alvo as { lugar?: string }).lugar = p.lugar;
+        avisos.push(
+          `Evento "${ev.acao}" movido de "${alvoLugar}" para "${p.lugar}" (locação do plano ${p.frase + 1}).`
+        );
+      }
+      return true;
+    });
+  }
+
+  // Foco em objeto: se o alvo ficou em outra locação, volta para o ator.
+  const alvosDeFoco = new Map<string, { lugar?: string }>();
+  for (const e of elementos) alvosDeFoco.set(e.id, e);
+  for (const m of modelos) alvosDeFoco.set(m.id, m);
+  for (const f of fenomenos) alvosDeFoco.set(f.id, f);
+  for (const p of planos) {
+    const alvo = alvosDeFoco.get(p.foco);
+    if (alvo && p.lugar && alvo.lugar && alvo.lugar !== p.lugar) {
+      const ator = (p.quem || [])[0];
+      if (ator) {
+        avisos.push(
+          `Plano ${p.frase + 1}: foco "${p.foco}" estava em "${alvo.lugar}" e o plano em "${p.lugar}"; foco voltou para "${ator}".`
+        );
+        p.foco = ator;
+      }
+    }
+  }
+
+  // Elenco: evita duas pessoas com a mesma camisa (a distinção visual é o
+  // principal sinal de identidade no cartoon).
+  const camisas = new Map<string, string>();
+  for (const a of sb.elenco || []) {
+    const cor = String(a.ficha?.camisa || "").toLowerCase();
+    if (!cor) continue;
+    if (camisas.has(cor)) {
+      avisos.push(`Elenco: "${a.nome}" usa a mesma camisa de "${camisas.get(cor)}"; troque a cor para diferenciar.`);
+    } else {
+      camisas.set(cor, a.nome);
+    }
+  }
+
+  // Avisos de atividade: o normalizador já transforma inválida em "nenhuma";
+  // avisa quando a frase pede uma ação que o motor não anima.
+  for (const p of planos) {
+    const txt = semAcento(frases[p.frase] || "");
+    if (!p.atividade || p.atividade === "nenhuma") {
+      if (/corrente|carregar caixa|passar caixa/.test(txt)) {
+        avisos.push(`Plano ${p.frase + 1}: "corrente de braços" não existe no motor; use close de mãos passando livros.`);
+      } else if (/secar|absorvente/.test(txt)) {
+        avisos.push(`Plano ${p.frase + 1}: "secar página" não existe como atividade; use objeto papel + close.`);
+      } else if (/congel|freezer|gelo/.test(txt)) {
+        avisos.push(`Plano ${p.frase + 1}: congelamento não é atividade; aponte o foco para o modelo da câmara.`);
+      }
+    }
+  }
+
+  return { ...sb, lugares, elementos, modelosCustom: modelos, fenomenos, planos, avisos };
+}
+
 // ---------------- 5 Camadas IA do Storyboard ----------------
 
 async function projetarLugaresIA(
@@ -1642,6 +1817,7 @@ Regras importantes de direção cinematográfica:
 10. "close" é rosto; para objeto use "detalhe" ou "macro". Não coloque um objeto gigante na frente de um close.
 11. "texto" na tela deve ser curto: no máximo 2 palavras ou um número/ano. Nunca invente uma frase inteira. "textoQuadro" escreve na lousa (atividade "ensinar"); "textoPlaca" é o texto da placa na mão do ator.
 12. Use "objeto" para o objeto na mão do foco; "mostrar": true quando o personagem ergue esse objeto para a câmera. Para reações diferentes no mesmo plano, use "acoes": { "idDoAtor": "acao" } (o "acao" do plano vale para quem não estiver em "acoes"). Use no máximo 1 evento por plano e referencie apenas elementos existentes em "elementos".
+13. Todo "elemento", "modeloCustom" e "fenomeno" precisa de "lugar": o id da locação onde ele existe. Eventos só podem referenciar objetos da mesma locação do plano (freezer na câmara, caminhão na rua, fogo na biblioteca).
 
 Formato JSON:
 {
@@ -1656,7 +1832,7 @@ Formato JSON:
     { "id": "leo", "nome": "Léo", "lugar": "centro", "ficha": { "pele": "#f2c6a0", "camisa": "#2f4a7a", "calca": "#1f2937", "cabelo": "curto", "corCabelo": "#2c1d14", "chapeu": "nenhum", "corpo": "adulto" } }
   ],
   "elementos": [
-    { "id": "farol1", "tipo": "farol", "onde": "fundo-esquerda" }
+    { "id": "farol1", "tipo": "farol", "onde": "fundo-esquerda", "lugar": "l1" }
   ],
   "planos": [
     {
@@ -1703,10 +1879,11 @@ Formato JSON:
     onProgress?.(4, 5, "4/5 · Passe do Diretor (ritmo, sub-planos por palavra e clímax)...");
     const directedSb = await aplicarDirecaoIA(baseSb, frases, modelUsed);
 
-    onProgress?.(5, 5, "5/5 · Finalizando direção cinematográfica...");
+    onProgress?.(5, 5, "5/5 · QA de locação, eventos e elenco...");
+    const finalSb = corrigirStoryboard(directedSb, frases);
     return {
-      storyboard: directedSb,
-      provider: `OpenCode Go (${modelUsed} · 5 camadas)`,
+      storyboard: finalSb,
+      provider: `OpenCode Go (${modelUsed} · 5 camadas + QA)`,
       isDemo: false,
     };
   }
@@ -1718,7 +1895,7 @@ Formato JSON:
   onProgress?.(5, 5, "5/5 · Storyboard de demonstração pronto...");
 
   return {
-    storyboard: buildRuleBasedStoryboard(titulo, frases, pedido, cenarioCustom),
+    storyboard: corrigirStoryboard(buildRuleBasedStoryboard(titulo, frases, pedido, cenarioCustom), frases),
     provider: "Modo Demonstração (sem OPENCODE_API_KEY)",
     isDemo: true,
   };

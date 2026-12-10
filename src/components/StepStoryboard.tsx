@@ -238,6 +238,29 @@ export default function StepStoryboard({
         )}
       </div>
 
+      {storyboard.avisos && storyboard.avisos.length > 0 && (
+        <div className="studio-surface rounded-2xl border border-amber-500/25 bg-amber-500/[0.04] p-4">
+          <p className="text-xs font-bold uppercase tracking-wider text-amber-300">
+            QA do storyboard · {storyboard.avisos.length} ajuste(s) automático(s)
+          </p>
+          <ul className="mt-2 space-y-1 text-[11px] text-slate-300">
+            {storyboard.avisos.slice(0, 6).map((a, i) => (
+              <li key={i} className="flex gap-1.5">
+                <span className="text-amber-400">•</span>
+                <span>{a}</span>
+              </li>
+            ))}
+            {storyboard.avisos.length > 6 && (
+              <li className="text-slate-500">+ {storyboard.avisos.length - 6} ajuste(s)...</li>
+            )}
+          </ul>
+          <p className="mt-2 text-[10px] text-slate-500">
+            O sistema já aplicou as correções de locação, evento e foco. Revise as correções criativas
+            (atividade/objeto) antes de exportar.
+          </p>
+        </div>
+      )}
+
       {/* Elenco 3D */}
       <div className="studio-surface rounded-2xl p-5">
         <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">

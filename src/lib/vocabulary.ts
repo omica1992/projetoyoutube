@@ -391,6 +391,8 @@ export interface SceneElement {
   id: string;
   tipo: ElementoTipo;
   onde: OndeId;
+  /** Locação onde o elemento existe. Sem isso o adaptador cai na primeira. */
+  lugar?: string;
 }
 
 export interface SceneEvent {
@@ -454,6 +456,7 @@ export interface Fenomeno3D {
   corSecundaria?: string;
   frases: number[];
   onde?: OndeId;
+  lugar?: string;
 }
 
 export type BeatTipo = "gancho" | "contexto" | "acao" | "tensao" | "virada" | "fechamento";
@@ -508,6 +511,8 @@ export interface Storyboard {
   elenco: ActorDef[];
   elementos: SceneElement[];
   planos: Shot[];
+  /** Avisos da etapa de QA/correção (locação, evento, atividade). */
+  avisos?: string[];
 }
 
 export interface ScriptPlan {
