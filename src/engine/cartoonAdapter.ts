@@ -326,11 +326,22 @@ function mapPlano(p: Dict, lugares: Dict[]): Dict {
   for (const [k, v] of Object.entries(p.expressoes || {})) {
     expressoes[k] = EXPRESSOES.has(String(v)) ? v : "neutro";
   }
+
+  // Compatibilidade: projetos antigos guardam só `objeto` (singular). O motor
+  // do Cartoon lê `objetos[id]`; sem esta conversão a mão fica vazia.
+  const objetos: Dict = { ...(p.objetos || {}) };
+  if (p.objeto && !objetos[p.foco]) {
+    const dono = Array.isArray(p.quem) && p.quem.includes(p.foco) ? p.foco : p.quem?.[0];
+    if (dono) objetos[dono] = p.objeto;
+  }
+
   return {
     ...p,
     lugar: lugarIds.has(p.lugar) ? p.lugar : lugares[0]?.id,
     acao,
     expressoes,
+    objetos: Object.keys(objetos).length ? objetos : undefined,
+    mostrar: Boolean(p.mostrar) || acao === "mostrar",
     efeito: EFEITOS.has(p.efeito) ? p.efeito : "nenhum",
     luz: LUZES.has(p.luz) ? p.luz : "dia",
     atividade: ATIVIDADES.has(p.atividade) ? p.atividade : "nenhuma",

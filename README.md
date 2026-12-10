@@ -39,7 +39,7 @@ Preencha no `.env.local`:
 - `OPENCODE_API_KEY`: sua chave da OpenCode Go (`https://opencode.ai/zen/go/v1`)
 - `GEMINI_API_KEY`: sua chave do Google AI Studio (`gemini-2.5-flash-preview-tts`)
 
-> Sem chaves configuradas, o estúdio funciona normalmente em **Modo Demonstração / Fallback**, permitindo testar todo o fluxo, o motor 3D e a exportação MP4.
+> Sem chaves configuradas, o estúdio funciona em **Modo Demonstração** para roteiro/storyboard e o motor 3D continua renderizando, mas a narração real exige `GEMINI_API_KEY` — o app não grava áudio de teste como se fosse voz.
 
 3. Inicie o servidor de desenvolvimento:
 ```bash

@@ -22,6 +22,7 @@ export interface RenderActor {
   id: string;
   nome: string;
   cor?: string;
+  ficha?: Record<string, unknown>;
 }
 
 export interface RenderScript {
@@ -34,6 +35,8 @@ export interface RenderScript {
   lines: RenderLine[];
   words: RenderWord[];
   duracao: number;
+  props: unknown[];
+  cenarioCustom?: string;
 }
 
 const CORES = ["#ee7a10", "#f2cf2c", "#2fa36b", "#3d5a9c", "#e5483a", "#9a6ad6", "#f27fb2", "#3f8de0"];
@@ -114,7 +117,7 @@ export function buildRenderScript(project: ProjectData): RenderScript | null {
   // Elenco: usa os atores do storyboard quando existem; senão, um protagonista
   const atoresSb = project.storyboard?.elenco || [];
   const castBruto: RenderActor[] = atoresSb.length
-    ? atoresSb.map((a, i) => ({ id: a.id, nome: a.nome, cor: CORES[i % CORES.length] }))
+    ? atoresSb.map((a, i) => ({ id: a.id, nome: a.nome, cor: CORES[i % CORES.length], ficha: a.ficha as Record<string, unknown> | undefined }))
     : [{ id: "p1", nome: "Protagonista", cor: CORES[0] }];
   const cast = elencoDistinto(castBruto);
 
@@ -156,21 +159,33 @@ export function buildRenderScript(project: ProjectData): RenderScript | null {
     lines,
     words,
     duracao,
+    props: project.storyboard?.props || [],
+    cenarioCustom: project.storyboard?.cenarioCustom,
   };
 }
 
+/** Expressão do storyboard (EXPRESSOES) → rosto que o motor sabe desenhar (FACES). */
 const HUMORES: Record<string, string> = {
   neutro: "calm",
+  serio: "serious",
+  sorrindo: "happy",
   feliz: "happy",
-  triste: "sad",
+  rindo: "laugh",
   bravo: "angry",
   raiva: "angry",
-  surpreso: "surprised",
+  triste: "sad",
   assustado: "surprised",
+  surpreso: "surprised",
+  pensativo: "flat",
+  orgulhoso: "smug",
+  nervoso: "pale",
+  debochado: "smug",
+  teimoso: "squint",
   desconfiado: "squint",
+  dormindo: "calm",
+  aliviado: "happy",
+  tonto: "surprised",
   confiante: "smug",
-  serio: "serious",
-  serena: "calm",
   preocupado: "sad",
   curioso: "listen",
 };
@@ -182,20 +197,27 @@ function mapHumor(expressoes: Record<string, string> | undefined, atorId?: strin
   return HUMORES[valor.toLowerCase()] || "calm";
 }
 
+/** Enquadramento do storyboard (ENQUADRAMENTOS) → câmera que o motor sabe mover. */
+const CAMERAS_POR_ENQUADRAMENTO: Record<string, string> = {
+  close: "close",
+  detalhe: "close",
+  macro: "close",
+  medio: "medium",
+  dois: "medium",
+  aberto: "wide",
+  panorama: "wide",
+  cima: "high",
+  baixo: "low",
+};
+
 function mapCamera(enquadramento?: string, movimento?: string, indice = 0, total = 1): string {
   // Abre largo, aproxima no meio, fecha no clímax
   const progresso = total > 1 ? indice / (total - 1) : 0.5;
-  if (enquadramento) {
-    const e = enquadramento.toLowerCase();
-    if (e.includes("close") || e.includes("primeir")) return "close";
-    if (e.includes("detalhe") || e.includes("insert")) return "close";
-    if (e.includes("plano-geral") || e.includes("geral") || e.includes("wide")) return "wide";
-    if (e.includes("contraplonge") || e.includes("baixo")) return "low";
-    if (e.includes("plonge") || e.includes("alto")) return "high";
-  }
+  const enq = enquadramento && CAMERAS_POR_ENQUADRAMENTO[enquadramento.toLowerCase()];
+  if (enq) return enq;
   if (movimento) {
     const m = movimento.toLowerCase();
-    if (m.includes("pan") || m.includes("trav")) return "pan";
+    if (m.includes("orbit") || m.includes("lateral")) return "pan";
     if (m.includes("dutch") || m.includes("inclin")) return "dutch";
   }
   if (indice === 0) return "wide";

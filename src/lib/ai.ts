@@ -45,7 +45,6 @@ import {
   ScriptPlan,
   Shot,
   Storyboard,
-  RECEITAS_BEAST,
   FactoVerificado,
 } from "./vocabulary";
 import { extrairClaims, verificarFatos } from "./factCheck";
@@ -124,31 +123,6 @@ const RECEITAS_FORMATO: Record<
     nome: "Truque genial vs método óbvio",
     beats: ["gancho", "contexto", "acao", "tensao", "virada", "fechamento"],
     guia: "1) erro que todo mundo comete achando que está certo; 2) rival tenta do jeito óbvio e estraga tudo; 3) especialista calmo entra com objeto improvável; 4) deboche curto de quem assiste; 5) demonstração visual em dois passos; 6) explicação física simples; 7) fecho irônico que vira regra de ouro.",
-  },
-  paradoxo: {
-    nome: "Paradoxo científico",
-    beats: ["gancho", "contexto", "acao", "tensao", "virada", "fechamento"],
-    guia: "Método MrBeast: 1) gancho = o impossível acontecendo como fato, com consequência na cena ('O carro parou. Mas o passageiro continuou avançando.'); 2) a dúvida cresce e a evidência parece favorecer o cético; 3) explicação vira inevitável; 4) payoff = a explicação em uma linha com número real + analogia do cotidiano; 5) FIM ABRUPTO — sem moral, sem resumo.",
-  },
-  escalada: {
-    nome: "Escalada",
-    beats: ["gancho", "contexto", "acao", "tensao", "virada", "fechamento"],
-    guia: "Stair stepping: 1) o caso mais pequeno já impressionando; 2) cada beat sobe o stake (escada de valores, força ou distância); 3) o penúltimo é quase o recorde; 4) payoff = o recorde ou o limite físico; 5) corte seco imediatamente — nada depois do payoff.",
-  },
-  comparacao: {
-    nome: "Comparação",
-    beats: ["gancho", "contexto", "acao", "tensao", "virada", "fechamento"],
-    guia: "1) dois cenários idênticos lado a lado com resultado oposto NO PRIMEIRO FRAME; 2) alternância até o porquê separá-los; 3) payoff = a única variável que importava em uma linha; 4) fim abrupto.",
-  },
-  misterio: {
-    nome: "Mistério",
-    beats: ["gancho", "contexto", "acao", "tensao", "virada", "fechamento"],
-    guia: "1) o acontecimento estranho inteiro SEM explicar nada, antes de qualquer contexto; 2) pistas acumulam e cada uma elimina uma explicação óbvia; 3) payoff = a causa revelada; 4) corte no instante em que fecha.",
-  },
-  historica: {
-    nome: "História real documentada",
-    beats: ["gancho", "contexto", "acao", "tensao", "virada", "fechamento"],
-    guia: "1) o momento mais extraordinário do acontecimento real como se estivesse acontecendo agora; 2) reconstrução cronológica comprimida; 3) payoff = o desfecho documentado com dado real (data, nome, número); 4) fim abrupto.",
   },
 };
 
@@ -577,18 +551,11 @@ async function planejarHistoriaIA(
   model?: string
 ): Promise<{ titulo: string; plano: ScriptPlan; pontosChave: string[]; modelUsed: string }> {
   const receita = RECEITAS_FORMATO[formatoEfetivo];
-  const beast = RECEITAS_BEAST[formatoEfetivo];
   const sys =
     "Você é showrunner de animações 3D curtas em português do Brasil. Crie planos narrativos concretos antes de escrever falas. Responda APENAS em JSON válido.";
   const prompt = `Planeje uma história visual 3D vertical baseada neste pedido:
 "${pedido}"
 Formato: ${receita.nome} — ${receita.guia}
-${beast ? `
-Estrutura de retenção obrigatória (vídeo de ~30 segundos, método MrBeast):
-- Gancho (0-8s): ${beast.gancho} A FRASE 1 é a cena em ação — nunca contexto, nunca "Um homem descobriu...". Ex.: "O carro parou. Mas o passageiro continuou avançando."
-- Progressão (8-20s): ${beast.progressao}
-- Payoff (~20-27s): ${beast.payoff}
-- FIM ABRUPTO: a última frase termina no clímax — sem moral, sem resumo, sem "agora você sabe". Exemplo de referência do formato: ${beast.exemplo}` : ""}
 Ângulo criativo (${angulo.anguloNome}): ${angulo.anguloGuia}
 Sugestão de nomes (se ficção): ${angulo.heroi} (herói) e ${angulo.rival} (rival). Se for história real, use os nomes reais.
 ${cenarioCustom.trim() ? `Cenário desejado: "${cenarioCustom.trim()}"` : ""}
@@ -791,8 +758,12 @@ async function generateScriptImpl(
   onProgress?: ProgressCallback
 ): Promise<{ roteiro: ScriptData; provider: string; isDemo: boolean }> {
   const cleanPedido = pedido.trim() || "Um faroleiro que apaga a luz do farol de propósito";
+  // Formato desconhecido (ex.: projeto salvo com um preset já removido) volta
+  // para a detecção automática em vez de quebrar a geração.
   const formatoEfetivo: ConcreteFormato =
-    formato === "automatico" ? detectarFormato(cleanPedido) : formato;
+    formato === "automatico" || !(formato in RECEITAS_FORMATO)
+      ? detectarFormato(cleanPedido)
+      : formato;
   const targetPhrases = duracaoAlvo <= 22 ? 6 : duracaoAlvo >= 55 ? 14 : duracaoAlvo >= 40 ? 11 : 8;
   const targetWords = Math.round(duracaoAlvo * 3);
 
@@ -1374,12 +1345,37 @@ export function normalizeStoryboard(
           }))
       : [];
 
+    // Ações simultâneas por ator (o motor já sabe animar cada um diferente).
+    const acoes: Record<string, AcaoId> = {};
+    for (const [id, acao] of Object.entries(p.acoes || {})) {
+      if (actorIds.has(id) && ACOES.includes(acao)) acoes[id] = acao;
+    }
+
     const inferredObj = inferObjectFromText(fraseTexto);
     const objeto = p.objeto ? pick(p.objeto, OBJETOS, inferredObj || "papel") : inferredObj;
+
+    // O motor do Cartoon lê `objetos[id]`, não `objeto`. Sem esta conversão a
+    // mão fica vazia e o gesto "mostrar" acontece sem nada.
+    const objetos: Record<string, ObjetoId> = {};
+    for (const [id, obj] of Object.entries(p.objetos || {})) {
+      if (actorIds.has(id) && OBJETOS.includes(obj as ObjetoId)) objetos[id] = obj as ObjetoId;
+    }
+    if (objeto) {
+      const dono = actorIds.has(foco) ? foco : quem[0];
+      if (dono && !objetos[dono]) objetos[dono] = objeto;
+    }
+
+    const textoPlaca: Record<string, string> = {};
+    for (const [id, txt] of Object.entries(p.textoPlaca || {})) {
+      if (actorIds.has(id) && String(txt).trim()) textoPlaca[id] = String(txt).trim().slice(0, 32);
+    }
+    const textoQuadro = p.textoQuadro ? String(p.textoQuadro).trim().slice(0, 48) : undefined;
+
     const inferredAct = inferActivityFromText(fraseTexto);
     const atividade = pick(p.atividade, ATIVIDADES, inferredAct);
     const lugar = p.lugar && lugarIds.has(p.lugar) ? p.lugar : lugares[0].id;
     const tempoTxt = extrairTextoDeTempo(fraseTexto);
+    const acao = pick(p.acao, ACOES, objeto ? "segurar" : "falar") as AcaoId;
 
     return {
       frase: fIdx,
@@ -1389,7 +1385,8 @@ export function normalizeStoryboard(
       movimento: pick(p.movimento, MOVIMENTOS, "aproximar") as MovimentoId,
       foco,
       quem,
-      acao: pick(p.acao, ACOES, objeto ? "segurar" : "falar") as AcaoId,
+      acao,
+      acoes: Object.keys(acoes).length ? acoes : undefined,
       expressoes,
       efeito: pick(p.efeito, EFEITOS, "nenhum") as EfeitoId,
       luz: pick(p.luz, LUZES, clima === "misterio" ? "noite" : "dia") as LuzId,
@@ -1400,6 +1397,10 @@ export function normalizeStoryboard(
       textoEstilo: p.textoEstilo === "impacto" || p.textoEstilo === "selo" ? p.textoEstilo : "padrao",
       virada: Boolean(p.virada),
       objeto,
+      objetos: Object.keys(objetos).length ? objetos : undefined,
+      mostrar: Boolean(p.mostrar) || acao === "mostrar",
+      textoQuadro,
+      textoPlaca: Object.keys(textoPlaca).length ? textoPlaca : undefined,
       eventos,
     };
   });
@@ -1568,32 +1569,6 @@ Responda em JSON:
   return sb;
 }
 
-/**
- * Gera 5 variantes de gancho para um tema/roteiro, no estilo MrBeast:
- * a cena acontecendo no primeiro frame, nunca "Um homem descobriu...".
- * Usado na triagem de roteiros existentes e na criação de novos.
- */
-export function gerarGanchos(
-  temaOuFrase: string,
-  model?: string
-): Promise<{ ganchos: string[]; provider: string }> {
-  return withSession(() =>
-    (async () => {
-      const sys =
-        "Você reescreve ganchos de vídeos curtos verticais pelo método MrBeast: a cena em ação com consequência visível, afirmada como fato, no máximo 12 palavras, em português do Brasil. Proibido começar com 'Um homem', 'Uma mulher', 'Existe', 'Você sabia', 'Descubra'. Responda APENAS em JSON válido.";
-      const prompt = `Tema ou frase atual: "${temaOuFrase}"
-Gere exatamente 5 ganchos diferentes, cada um colocando o fenômeno e a consequência direto na cena. Varie a estratégia entre eles: (1) consequência primeiro, (2) pergunta física impossível, (3) comparação de dois resultados, (4) o momento exato do desastre/record, (5) o dado real mais absurdo.
-Responda exatamente no JSON:
-{"ganchos": ["...", "...", "...", "...", "..."]}`;
-      const { content } = await callOpenCodeChat(prompt, sys, model, 0.85);
-      const parsed = extractJsonObject<{ ganchos?: string[] }>(content);
-      const lista = (parsed.ganchos || []).map((g) => String(g).trim()).filter(Boolean).slice(0, 5);
-      if (!lista.length) throw new Error("A IA não retornou ganchos em JSON válido.");
-      return { ganchos: lista, provider: "OpenCode Go" };
-    })()
-  );
-}
-
 export function generateStoryboard(
   titulo: string,
   frases: string[],
@@ -1663,10 +1638,10 @@ Regras importantes de direção cinematográfica:
 6. Marque o clímax com "virada": true, contraste de "luz", "efeito" impactante e "eventos" no cenário.
 7. Se a descrição corresponder a um cenário pronto do vocabulário (litoral, cidade, floresta, academia, oficina, etc.), use esse cenário; "livre" só para lugares que não existem na lista.
 8. Elementos grandes (farol, prédio, montanha, navio, castelo, trem, muralha, palácio) devem ficar em "longe", "fundo", "fundo-esquerda", "fundo-direita" ou "mar". Nunca use "perto" para eles.
-9. "foco" precisa estar dentro de "quem"; "quem" só pode conter IDs do elenco. Use "dois" apenas quando dois personagens interagem.
+9. "foco" pode ser um ID de "quem" ou um ID de "elementos". Use foco em elemento apenas com "detalhe" ou "macro" (ex.: a chave, o carro, o farol). "quem" só pode conter IDs do elenco. Use "dois" apenas quando dois personagens interagem.
 10. "close" é rosto; para objeto use "detalhe" ou "macro". Não coloque um objeto gigante na frente de um close.
-11. "texto" na tela deve ser curto: no máximo 2 palavras ou um número/ano. Nunca invente uma frase inteira.
-12. Use no máximo 1 evento por plano e referencie apenas elementos existentes em "elementos".
+11. "texto" na tela deve ser curto: no máximo 2 palavras ou um número/ano. Nunca invente uma frase inteira. "textoQuadro" escreve na lousa (atividade "ensinar"); "textoPlaca" é o texto da placa na mão do ator.
+12. Use "objeto" para o objeto na mão do foco; "mostrar": true quando o personagem ergue esse objeto para a câmera. Para reações diferentes no mesmo plano, use "acoes": { "idDoAtor": "acao" } (o "acao" do plano vale para quem não estiver em "acoes"). Use no máximo 1 evento por plano e referencie apenas elementos existentes em "elementos".
 
 Formato JSON:
 {
@@ -1692,6 +1667,7 @@ Formato JSON:
       "foco": "leo",
       "quem": ["leo"],
       "acao": "falar",
+      "acoes": {},
       "atividade": "nenhuma",
       "expressoes": { "leo": "serio" },
       "efeito": "nenhum",
@@ -1701,6 +1677,9 @@ Formato JSON:
       "textoEstilo": "selo",
       "virada": false,
       "objeto": null,
+      "mostrar": false,
+      "textoQuadro": "",
+      "textoPlaca": {},
       "eventos": []
     }
   ]

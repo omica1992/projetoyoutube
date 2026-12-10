@@ -37,6 +37,13 @@ interface FrameRenderer {
 
 export function checkWebCodecsSupport(): { supported: boolean; reason?: string } {
   if (typeof window === "undefined") return { supported: false, reason: "Somente no navegador." };
+  if (!window.isSecureContext) {
+    return {
+      supported: false,
+      reason:
+        "O export no navegador exige um contexto seguro (http://localhost:3000 ou HTTPS). Pelo IP da rede (http://192.168...) o WebCodecs fica bloqueado.",
+    };
+  }
   if (typeof VideoEncoder === "undefined" || typeof VideoFrame === "undefined") {
     return {
       supported: false,

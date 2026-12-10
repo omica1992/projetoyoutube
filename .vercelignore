@@ -1,0 +1,8 @@
+.next
+node_modules
+.data
+engine
+out
+tmp-still-6.jpg
+.env*
+*.mp4

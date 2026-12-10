@@ -716,7 +716,7 @@ export default function StudioApp() {
         <div className="relative z-20 flex flex-wrap items-center justify-center gap-3 border-b border-amber-500/25 bg-amber-500/[0.08] px-4 py-2 text-xs text-amber-200 backdrop-blur">
           <span className="flex items-center gap-1.5">
             <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
-            <strong>Modo Demonstração ativo:</strong> falta configurar {missingKeys.join(" e ")} (o roteiro/voz usa exemplos fixos).
+            <strong>Modo Demonstração ativo:</strong> falta configurar {missingKeys.join(" e ")}. O roteiro usa exemplos fixos e a narração real só é gerada com a chave do Google AI Studio.
           </span>
           <button
             type="button"

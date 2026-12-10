@@ -15,6 +15,16 @@ export class TtsQuotaError extends Error {
   }
 }
 
+/** Sem chave não existe narração real: nunca gravar um bipe como se fosse voz. */
+export class TtsKeyError extends Error {
+  constructor() {
+    super(
+      "GEMINI_API_KEY não configurada. A narração real precisa de uma chave do Google AI Studio (Configurações → Chaves). Áudio de teste não é gerado."
+    );
+    this.name = "TtsKeyError";
+  }
+}
+
 export function hasGeminiTtsKey(): boolean {
   return Boolean(getSecretEnv("GEMINI_API_KEY"));
 }
@@ -170,12 +180,15 @@ async function pedirGemini(model: string, frase: string, voz: GeminiVoiceId): Pr
   if (!apiKey) throw new Error("GEMINI_API_KEY_MISSING");
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
+  // O Gemini TTS lê o texto do conteúdo. Se a instrução de estilo vier junto,
+  // ela também é narrada ("Fale em português... para vídeo curto"). Manda só
+  // a frase do roteiro; o timbre e a naturalidade vêm da voz escolhida.
   const body = {
     contents: [
       {
         parts: [
           {
-            text: `Fale em português do Brasil com entonação natural, clara e envolvente para vídeo curto: ${frase}`,
+            text: frase,
           },
         ],
       },
@@ -259,27 +272,12 @@ async function synthesizeGeminiPhrase(frase: string, voz: GeminiVoiceId): Promis
   throw ultimoErro instanceof Error ? ultimoErro : new Error("Falha no Gemini TTS.");
 }
 
-function synthesizeDemoPhrase(frase: string): Int16Array {
-  const words = frase.trim().split(/\s+/).filter(Boolean);
-  const durSec = Math.max(1.8, words.length / 2.9);
-  const count = Math.floor(durSec * SAMPLE_RATE);
-  const pcm = new Int16Array(count);
-  // Tom bem sutil apenas para validar o pipeline de áudio quando sem chave Gemini
-  for (let i = 0; i < count; i++) {
-    const t = i / SAMPLE_RATE;
-    const env = Math.sin((Math.PI * i) / count) * 0.04;
-    const wave = Math.sin(2 * Math.PI * 220 * t) * 0.5 + Math.sin(2 * Math.PI * 330 * t) * 0.3;
-    pcm[i] = Math.round(wave * env * 32767);
-  }
-  return pcm;
-}
-
 export async function synthesizeNarration(
   frases: string[],
   voz: GeminiVoiceId = "Kore",
   pausaSec = 0.22
 ): Promise<{ wavBuffer: Buffer; tempos: TimingsData; provider: string }> {
-  const useGemini = hasGeminiTtsKey();
+  if (!hasGeminiTtsKey()) throw new TtsKeyError();
   const pauseSamples = Math.max(0, Math.floor(pausaSec * SAMPLE_RATE));
   const tailSamples = Math.floor(0.45 * SAMPLE_RATE);
   const chunks: Int16Array[] = [];
@@ -288,7 +286,7 @@ export async function synthesizeNarration(
   let cursorSamples = Math.floor(0.15 * SAMPLE_RATE);
   chunks.push(new Int16Array(cursorSamples));
 
-  const providerLabel = useGemini ? `Google AI Studio (${modelosTts()[0]} · ${voz})` : "Modo Demonstração (áudio guia)";
+  const providerLabel = `Google AI Studio (${modelosTts()[0]} · ${voz})`;
 
   // Lotes de 2 com rotação de modelo: 4 chamadas simultâneas ao mesmo modelo
   // estouram a cota por minuto (HTTP 429) e o modelo antigo levava ~70s por
@@ -305,7 +303,6 @@ export async function synthesizeNarration(
       pedacos.map(async (texto, j) => {
         const idx = base + j;
         if (!texto) return null;
-        if (!useGemini) return synthesizeDemoPhrase(texto);
         try {
           const modelo = MODELOS[(idx % MODELOS.length)];
           return await pedirGemini(modelo, texto, voz);

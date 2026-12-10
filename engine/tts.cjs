@@ -139,8 +139,10 @@ const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 async function pedirFrase(frase, voz, modelo, apiKey, tentativa) {
   tentativa = tentativa || 0;
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  // Só a frase do roteiro no conteúdo: instrução de estilo aqui também é
+  // narrada pelo modelo ("Fale em português... para vídeo curto").
   const body = {
-    contents: [{ parts: [{ text: `Fale em português do Brasil com entonação natural, clara e envolvente para vídeo curto: ${frase}` }] }],
+    contents: [{ parts: [{ text: frase }] }],
     generationConfig: {
       responseModalities: ['AUDIO'],
       speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voz } } },

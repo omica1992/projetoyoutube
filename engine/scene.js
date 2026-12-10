@@ -37,12 +37,26 @@ function shade(hex, k) {
   return '#' + c.getHexString();
 }
 
+/** Ficha aprovada no estúdio (pele, camisa, cabelo...) → opções do rig. */
+function fichaParaRig(ficha) {
+  const f = {};
+  const cor = (v) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : null);
+  if (cor(ficha.camisa)) { f.jacket = ficha.camisa; f.jacket2 = shade(ficha.camisa, 0.78); }
+  if (cor(ficha.pele)) f.headCol = ficha.pele;
+  const cabelo = cor(ficha.corCabelo);
+  if (cabelo && ficha.barba) f.beard = ficha.corCabelo;
+  if (ficha.chapeu && ficha.chapeu !== 'nenhum') { f.hat = ficha.chapeu; f.hatCol = cor(ficha.corChapeu) || '#dc2626'; }
+  if (ficha.oculos) f.glasses = true;
+  return f;
+}
+
 /** Monta o elenco: cada ator do roteiro recebe figurino, fase de animação e id. */
 export function buildCast(SR, cast) {
   return cast.map((actor, i) => {
     const outfit = OUTFITS[i % OUTFITS.length];
     const overrides = actor.cor ? { jacket: actor.cor, jacket2: shade(actor.cor, 0.78) } : {};
-    const opts = { ...BASE_RIG, ...outfit, ...overrides };
+    const doAtor = actor.ficha ? fichaParaRig(actor.ficha) : {};
+    const opts = { ...BASE_RIG, ...outfit, ...overrides, ...doAtor };
     if (actor.hat === false) delete opts.hat;
     const c = SR.build(opts);
     c.root.scale.setScalar(0.8);

@@ -67,48 +67,128 @@ async function fetchProject(slug) {
   return { project: row, voicePath, scriptPath: path.join(dataDir, 'script.json') };
 }
 
-function buildScriptFromProject(row) {
-  // mesma transformação de src/lib/renderScript.ts, aqui em JS puro
-  const frases = row.roteiro?.frases?.filter((f) => String(f).trim()) || [];
-  if (!frases.length) return null;
-  const CORES = ['#ee7a10', '#f2cf2c', '#2fa36b', '#3d5a9c', '#e5483a', '#9a6ad6', '#f27fb2', '#3f8de0'];
-  const PALAVRAS_POR_SEGUNDO = 3;
+const CORES = ['#ee7a10', '#f2cf2c', '#2fa36b', '#3d5a9c', '#e5483a', '#9a6ad6', '#f27fb2', '#3f8de0'];
+const PALAVRAS_POR_SEGUNDO = 3;
 
+/** Hue approximado (0-360) para checar se duas cores caem na mesma família. */
+function hueDe(hex) {
+  const n = hex.replace('#', '');
+  const r = parseInt(n.slice(0, 2), 16) / 255;
+  const g = parseInt(n.slice(2, 4), 16) / 255;
+  const b = parseInt(n.slice(4, 6), 16) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  if (max === min) return 0;
+  const d = max - min;
+  let h = 0;
+  if (max === r) h = ((g - b) / d) % 6;
+  else if (max === g) h = (b - r) / d + 2;
+  else h = (r - g) / d + 4;
+  return ((h * 60) + 360) % 360;
+}
+
+/** Elenco distinto: nenhum par de personagens na mesma família de cor. */
+function elencoDistinto(cast) {
+  const usadas = [];
+  for (let i = 0; i < cast.length; i++) {
+    let melhor = CORES[i % CORES.length];
+    let melhorDist = -1;
+    for (const cor of CORES) {
+      const h = hueDe(cor);
+      const dist = usadas.length
+        ? Math.min(...usadas.map((u) => Math.min(Math.abs(u - h), 360 - Math.abs(u - h))))
+        : 999;
+      if (dist > melhorDist) { melhorDist = dist; melhor = cor; }
+    }
+    cast[i].cor = melhor;
+    usadas.push(hueDe(melhor));
+  }
+  return cast;
+}
+
+// Expressão do storyboard (EXPRESSOES) → rosto que o motor sabe desenhar (FACES)
+const HUMORES = {
+  neutro: 'calm', serio: 'serious', sorrindo: 'happy', feliz: 'happy', rindo: 'laugh',
+  bravo: 'angry', raiva: 'angry', triste: 'sad', assustado: 'surprised', surpreso: 'surprised',
+  pensativo: 'flat', orgulhoso: 'smug', nervoso: 'pale', debochado: 'smug', teimoso: 'squint',
+  desconfiado: 'squint', dormindo: 'calm', aliviado: 'happy', tonto: 'surprised',
+  confiante: 'smug', preocupado: 'sad', curioso: 'listen',
+};
+
+function mapHumor(expressoes, atorId) {
+  if (!expressoes) return 'calm';
+  const valor = (atorId && expressoes[atorId]) || Object.values(expressoes)[0];
+  if (!valor) return 'calm';
+  return HUMORES[String(valor).toLowerCase()] || 'calm';
+}
+
+// Enquadramento do storyboard (ENQUADRAMENTOS) → câmera que o motor sabe mover
+const CAMERAS_POR_ENQUADRAMENTO = {
+  close: 'close', detalhe: 'close', macro: 'close',
+  medio: 'medium', dois: 'medium',
+  aberto: 'wide', panorama: 'wide',
+  cima: 'high', baixo: 'low',
+};
+
+function mapCamera(enquadramento, movimento, indice, total) {
+  const progresso = total > 1 ? indice / (total - 1) : 0.5;
+  const enq = enquadramento && CAMERAS_POR_ENQUADRAMENTO[String(enquadramento).toLowerCase()];
+  if (enq) return enq;
+  if (movimento) {
+    const m = String(movimento).toLowerCase();
+    if (m.includes('orbit') || m.includes('lateral')) return 'pan';
+    if (m.includes('dutch') || m.includes('inclin')) return 'dutch';
+  }
+  if (indice === 0) return 'wide';
+  if (progresso > 0.75) return 'close';
+  return 'medium';
+}
+
+function estimarTimings(frases) {
   let cursor = 0.2;
-  const timings = row.tempos?.frases?.length
+  return frases.map((texto) => {
+    const s = cursor;
+    const palavras = texto.split(/\s+/).filter(Boolean).map((w) => {
+      const inicio = cursor;
+      cursor += 1 / PALAVRAS_POR_SEGUNDO;
+      return { w, s: +inicio.toFixed(3), e: +cursor.toFixed(3) };
+    });
+    const e = cursor;
+    cursor += 0.22;
+    return { s, e, palavras };
+  });
+}
+
+/** Mesma lógica de src/lib/renderScript.ts — o motor tem de receber o que
+ *  o storyboard aprovado definiu (enquadramento, movimento e expressão). */
+function buildScriptFromProject(row) {
+  const frases = (row.roteiro && row.roteiro.frases || []).map((f) => String(f).trim()).filter(Boolean);
+  if (!frases.length) return null;
+
+  const timings = row.tempos && row.tempos.frases && row.tempos.frases.length
     ? row.tempos.frases.map((f) => ({ s: f.s, e: f.e, palavras: f.palavras }))
-    : frases.map((texto) => {
-        const s = cursor;
-        const palavras = texto.split(/\s+/).filter(Boolean).map((w) => {
-          const inicio = cursor;
-          cursor += 1 / PALAVRAS_POR_SEGUNDO;
-          return { w, s: +inicio.toFixed(3), e: +cursor.toFixed(3) };
-        });
-        const e = cursor;
-        cursor += 0.22;
-        return { s, e, palavras };
-      });
+    : estimarTimings(frases);
 
-  const atoresSb = row.storyboard?.elenco || [];
-  const cast = atoresSb.length
-    ? atoresSb.map((a, i) => ({ id: a.id, nome: a.nome, cor: CORES[i % CORES.length] }))
+  const atoresSb = (row.storyboard && row.storyboard.elenco) || [];
+  const castBruto = atoresSb.length
+    ? atoresSb.map((a, i) => ({ id: a.id, nome: a.nome, cor: CORES[i % CORES.length], ficha: a.ficha }))
     : [{ id: 'p1', nome: 'Protagonista', cor: CORES[0] }];
+  const cast = elencoDistinto(castBruto);
 
-  const CAMERAS = ['wide', 'close', 'medium', 'medium', 'close', 'low', 'medium', 'close'];
-  const HUMORES = { neutro: 'calm', feliz: 'happy', bravo: 'angry', raiva: 'angry', surpreso: 'surprised', serio: 'serious', assustado: 'surprised', desconfiado: 'squint', confiante: 'smug', preocupado: 'sad', curioso: 'listen' };
-
+  const planos = (row.storyboard && row.storyboard.planos) || [];
   const lines = [];
   const words = [];
   timings.forEach((t, i) => {
-    const plano = row.storyboard?.planos?.find((p) => p.frase === i);
-    const quem = plano?.quem?.length ? plano.quem : [cast[i % cast.length].id];
+    const plano = planos.find((p) => p.frase === i);
+    const quem = plano && plano.quem && plano.quem.length ? plano.quem : [cast[i % cast.length].id];
     const presentes = quem.filter((id) => cast.some((a) => a.id === id));
     lines.push({
-      i, text: frases[i] || '',
-      start: +t.s.toFixed(3), end: +t.e.toFixed(3),
+      i,
+      text: frases[i] || '',
+      start: +t.s.toFixed(3),
+      end: +t.e.toFixed(3),
       quem: presentes.length ? presentes : [cast[0].id],
-      mood: HUMORES[(plano?.expressoes && Object.values(plano.expressoes)[0] || '').toLowerCase()] || 'calm',
-      camera: CAMERAS[i % CAMERAS.length],
+      mood: mapHumor(plano && plano.expressoes, presentes[0]),
+      camera: mapCamera(plano && plano.enquadramento, plano && plano.movimento, i, frases.length),
     });
     (t.palavras || []).forEach((p) => words.push({ w: p.w, start: p.s, end: p.e, line: i }));
   });
@@ -116,6 +196,8 @@ function buildScriptFromProject(row) {
   return {
     slug: row.slug, titulo: row.titulo, look: 'day', set: 'office', captions: true,
     cast, lines, words, duracao: lines.length ? lines[lines.length - 1].end : 0,
+    props: (row.storyboard && row.storyboard.props) || [],
+    cenarioCustom: row.storyboard && row.storyboard.cenarioCustom,
   };
 }
 
@@ -135,7 +217,7 @@ async function marcarTemVideo(slug) {
 }
 
 /** Grava voz.wav + tempos no projeto do Supabase. */
-async function salvarNarracao(slug, vozWav, tempos, provider, voz) {
+async function salvarNarracao(slug, vozWav, tempos, provider, voz, frases) {
   const up = await fetch(`${SUPABASE_URL}/storage/v1/object/studio-media/${slug}/voz.wav`, {
     method: 'POST',
     headers: { apikey: SERVICE_ROLE, Authorization: `Bearer ${SERVICE_ROLE}`, 'Content-Type': 'audio/wav', 'x-upsert': 'true' },
@@ -143,15 +225,18 @@ async function salvarNarracao(slug, vozWav, tempos, provider, voz) {
   });
   if (!up.ok) throw new Error(`upload voz.wav: ${up.status} ${(await up.text().catch(() => '')).slice(0, 120)}`);
 
-  const r = await fetch(`${SUPABASE_URL}/rest/v1/projects?slug=eq.${encodeURIComponent(slug)}&select=estado`, {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/projects?slug=eq.${encodeURIComponent(slug)}&select=estado,roteiro`, {
     headers: { apikey: SERVICE_ROLE, Authorization: `Bearer ${SERVICE_ROLE}` },
   });
   const rows = await r.json();
   const estado = { ...(rows[0]?.estado || {}), voz, providerVoz: provider, temAudio: true };
+  const roteiro = Array.isArray(frases) && frases.length
+    ? { ...(rows[0]?.roteiro || {}), frases }
+    : undefined;
   const p = await fetch(`${SUPABASE_URL}/rest/v1/projects?slug=eq.${encodeURIComponent(slug)}`, {
     method: 'PATCH',
     headers: { apikey: SERVICE_ROLE, Authorization: `Bearer ${SERVICE_ROLE}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-    body: JSON.stringify({ tempos, estado }),
+    body: JSON.stringify(roteiro ? { tempos, estado, roteiro } : { tempos, estado }),
   });
   if (!p.ok) throw new Error(`patch projeto: ${p.status}`);
 }
@@ -211,7 +296,7 @@ async function doRender(slug) {
 }
 
 /** Narração completa no servidor: sem o limite de 60s da função na Vercel. */
-async function doTts(slug, voz) {
+async function doTts(slug, voz, frasesRecebidas) {
   const st = TTS_ACTIVE.get(slug);
   try {
     st.status = 'gerando';
@@ -221,10 +306,17 @@ async function doTts(slug, voz) {
     if (!r.ok) throw new Error(`projects lookup ${r.status}`);
     const rows = await r.json();
     if (!rows.length) throw new Error('Projeto não encontrado no Supabase.');
-    const frases = ((rows[0].roteiro && rows[0].roteiro.frases) || []).map((f) => String(f).trim()).filter(Boolean);
+    const doCliente = Array.isArray(frasesRecebidas)
+      ? frasesRecebidas.map((f) => String(f).trim()).filter(Boolean)
+      : [];
+    const frases = doCliente.length
+      ? doCliente
+      : ((rows[0].roteiro && rows[0].roteiro.frases) || []).map((f) => String(f).trim()).filter(Boolean);
     if (!frases.length) throw new Error('O roteiro não possui frases para narrar.');
 
-    const dir = path.join(OUT_ROOT, slug);
+    // TTS usa uma pasta própria: antes ele usava out/<slug>, a mesma pasta do
+    // render, e o cleanup da narração apagava os quadros de um render em curso.
+    const dir = path.join(OUT_ROOT, '_tts', slug);
     fs.mkdirSync(dir, { recursive: true });
     const { tempos, provider } = await gerarNarracao(frases, voz, GEMINI_KEY, dir, (m) => {
       st.progresso = m;
@@ -232,7 +324,7 @@ async function doTts(slug, voz) {
     });
     st.status = 'salvando';
     const wav = fs.readFileSync(path.join(dir, 'voz.wav'));
-    await salvarNarracao(slug, wav, tempos, provider, voz);
+    await salvarNarracao(slug, wav, tempos, provider, voz, frases);
     fs.rmSync(dir, { recursive: true, force: true });
     st.status = 'ok';
     st.duracao = tempos.duracao;
@@ -318,6 +410,7 @@ const server = http.createServer((req, res) => {
         const dados = JSON.parse(body || '{}');
         const slug = dados.slug;
         const voz = dados.voz || 'Kore';
+        const frases = Array.isArray(dados.frases) ? dados.frases : undefined;
         if (!slug) return json(res, 400, { error: 'Informe slug.' });
         if (!GEMINI_KEY) return json(res, 400, { error: 'GEMINI_API_KEY ausente no .env do servidor.' });
         const existente = TTS_ACTIVE.get(slug);
@@ -326,7 +419,7 @@ const server = http.createServer((req, res) => {
         }
         const st = { started: new Date().toISOString(), status: 'gerando' };
         TTS_ACTIVE.set(slug, st);
-        doTts(slug, voz).catch(() => {});
+        doTts(slug, voz, frases).catch(() => {});
         return json(res, 202, st);
       } catch (e) {
         return json(res, 400, { error: e.message });
