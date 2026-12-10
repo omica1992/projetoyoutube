@@ -288,34 +288,38 @@ export async function synthesizeNarration(
   let cursorSamples = Math.floor(0.15 * SAMPLE_RATE);
   chunks.push(new Int16Array(cursorSamples));
 
-  let providerLabel = useGemini ? `Google AI Studio (${getGeminiTtsModel()} · ${voz})` : "Modo Demonstração (áudio guia)";
+  const providerLabel = useGemini ? `Google AI Studio (${modelosTts()[0]} · ${voz})` : "Modo Demonstração (áudio guia)";
 
-  // Sintetiza em lotes paralelos: serial demora ~7s por frase e estoura o
-// limite de 60s da Vercel Hobby em roteiros com 8+ frases.
-const pcmList: (Int16Array | null)[] = [];
-const LOTE = 4;
-for (let base = 0; base < frases.length; base += LOTE) {
-  const pedacos = frases.slice(base, base + LOTE).map((f) => f.trim());
-  // Sem fallback silencioso: se uma frase falhar, a narração inteira falha.
-  // Antes, a frase virava um bipe de demonstração e o vídeo saía com áudio
-  // errado sem ninguém perceber.
-  const resultados = await Promise.all(
-    pedacos.map(async (texto, j) => {
-      const idx = base + j;
-      if (!texto) return null;
-      if (!useGemini) return synthesizeDemoPhrase(texto);
-      try {
-        return await synthesizeGeminiPhrase(texto, voz);
-      } catch (err) {
-        const motivo = err instanceof Error ? err.message : String(err);
-        throw new Error(`Falha na frase ${idx + 1} ("${texto.slice(0, 40)}..."): ${motivo}`);
-      }
-    })
-  );
-  for (let j = 0; j < pedacos.length; j++) {
-    pcmList[base + j] = resultados[j];
+  // Lotes de 2 com rotação de modelo: 4 chamadas simultâneas ao mesmo modelo
+  // estouram a cota por minuto (HTTP 429) e o modelo antigo levava ~70s por
+  // frase — os lotes estouravam o limite de 60s da função na Vercel.
+  const pcmList: (Int16Array | null)[] = [];
+  const LOTE = 2;
+  const MODELOS = modelosTts();
+  for (let base = 0; base < frases.length; base += LOTE) {
+    const pedacos = frases.slice(base, base + LOTE).map((f) => f.trim());
+    // Sem fallback silencioso: se uma frase falhar, a narração inteira falha.
+    // Antes, a frase virava um bipe de demonstração e o vídeo saía com áudio
+    // errado sem ninguém perceber.
+    const resultados = await Promise.all(
+      pedacos.map(async (texto, j) => {
+        const idx = base + j;
+        if (!texto) return null;
+        if (!useGemini) return synthesizeDemoPhrase(texto);
+        try {
+          const modelo = MODELOS[(idx % MODELOS.length)];
+          return await pedirGemini(modelo, texto, voz);
+        } catch (err) {
+          if (!(err instanceof TtsQuotaError)) throw err;
+          // Cota do modelo deste índice estourou: tenta os demais.
+          return await synthesizeGeminiPhrase(texto, voz);
+        }
+      })
+    );
+    for (let j = 0; j < pedacos.length; j++) {
+      pcmList[base + j] = resultados[j];
+    }
   }
-}
 
 for (let i = 0; i < frases.length; i++) {
     const texto = frases[i].trim();

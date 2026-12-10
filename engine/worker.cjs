@@ -5,14 +5,17 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
+const { gerarNarracao } = require('./tts.cjs');
 
 const PORT = +(process.env.PORT || 8080);
 const ENGINE_ROOT = path.dirname(__dirname); // raiz do projeto (pai de engine/)
 const OUT_ROOT = path.join(ENGINE_ROOT, 'out');
 const SUPABASE_URL = process.env.SUPABASE_URL;      // https://xxxx.supabase.co
 const SERVICE_ROLE = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const GEMINI_KEY = process.env.GEMINI_API_KEY;
 
 const ACTIVE = new Map(); // slug -> {started, status, videoUrl?, error?}
+const TTS_ACTIVE = new Map(); // slug -> {started, status, progresso?, duracao?, error?}
 
 function json(res, code, body) {
   const b = JSON.stringify(body);
@@ -131,6 +134,28 @@ async function marcarTemVideo(slug) {
   }).catch(() => {});
 }
 
+/** Grava voz.wav + tempos no projeto do Supabase. */
+async function salvarNarracao(slug, vozWav, tempos, provider, voz) {
+  const up = await fetch(`${SUPABASE_URL}/storage/v1/object/studio-media/${slug}/voz.wav`, {
+    method: 'POST',
+    headers: { apikey: SERVICE_ROLE, Authorization: `Bearer ${SERVICE_ROLE}`, 'Content-Type': 'audio/wav', 'x-upsert': 'true' },
+    body: vozWav,
+  });
+  if (!up.ok) throw new Error(`upload voz.wav: ${up.status} ${(await up.text().catch(() => '')).slice(0, 120)}`);
+
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/projects?slug=eq.${encodeURIComponent(slug)}&select=estado`, {
+    headers: { apikey: SERVICE_ROLE, Authorization: `Bearer ${SERVICE_ROLE}` },
+  });
+  const rows = await r.json();
+  const estado = { ...(rows[0]?.estado || {}), voz, providerVoz: provider, temAudio: true };
+  const p = await fetch(`${SUPABASE_URL}/rest/v1/projects?slug=eq.${encodeURIComponent(slug)}`, {
+    method: 'PATCH',
+    headers: { apikey: SERVICE_ROLE, Authorization: `Bearer ${SERVICE_ROLE}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+    body: JSON.stringify({ tempos, estado }),
+  });
+  if (!p.ok) throw new Error(`patch projeto: ${p.status}`);
+}
+
 /** Sobe um arquivo para o bucket studio-media via Storage API. */
 async function uploadToSupabase(slug, fileName, filePath, contentType) {
   const data = fs.readFileSync(filePath);
@@ -182,6 +207,40 @@ async function doRender(slug) {
     st.error = e instanceof Error ? e.message : String(e);
     // Não deixa o slug travado: um render que falha tem de poder ser retentado.
     setTimeout(() => ACTIVE.delete(slug), 10 * 60 * 1000).unref();
+  }
+}
+
+/** Narração completa no servidor: sem o limite de 60s da função na Vercel. */
+async function doTts(slug, voz) {
+  const st = TTS_ACTIVE.get(slug);
+  try {
+    st.status = 'gerando';
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/projects?slug=eq.${encodeURIComponent(slug)}&select=*`, {
+      headers: { apikey: SERVICE_ROLE, Authorization: `Bearer ${SERVICE_ROLE}` },
+    });
+    if (!r.ok) throw new Error(`projects lookup ${r.status}`);
+    const rows = await r.json();
+    if (!rows.length) throw new Error('Projeto não encontrado no Supabase.');
+    const frases = ((rows[0].roteiro && rows[0].roteiro.frases) || []).map((f) => String(f).trim()).filter(Boolean);
+    if (!frases.length) throw new Error('O roteiro não possui frases para narrar.');
+
+    const dir = path.join(OUT_ROOT, slug);
+    fs.mkdirSync(dir, { recursive: true });
+    const { tempos, provider } = await gerarNarracao(frases, voz, GEMINI_KEY, dir, (m) => {
+      st.progresso = m;
+      console.log(`[tts ${slug}] ${m}`);
+    });
+    st.status = 'salvando';
+    const wav = fs.readFileSync(path.join(dir, 'voz.wav'));
+    await salvarNarracao(slug, wav, tempos, provider, voz);
+    fs.rmSync(dir, { recursive: true, force: true });
+    st.status = 'ok';
+    st.duracao = tempos.duracao;
+    st.finished = new Date().toISOString();
+  } catch (e) {
+    st.status = 'erro';
+    st.error = e instanceof Error ? e.message : String(e);
+    setTimeout(() => TTS_ACTIVE.delete(slug), 10 * 60 * 1000).unref();
   }
 }
 
@@ -250,6 +309,36 @@ const server = http.createServer((req, res) => {
     if (!st) return json(res, 404, { error: 'Nenhum render para esse slug. Dispare POST /render.' });
     const posicao = FILA.indexOf(slug);
     return json(res, 200, posicao >= 0 ? { ...st, fila: posicao + 1 } : st);
+  }
+  if (req.method === 'POST' && url.pathname === '/tts') {
+    let body = '';
+    req.on('data', (c) => (body += c));
+    req.on('end', () => {
+      try {
+        const dados = JSON.parse(body || '{}');
+        const slug = dados.slug;
+        const voz = dados.voz || 'Kore';
+        if (!slug) return json(res, 400, { error: 'Informe slug.' });
+        if (!GEMINI_KEY) return json(res, 400, { error: 'GEMINI_API_KEY ausente no .env do servidor.' });
+        const existente = TTS_ACTIVE.get(slug);
+        if (existente && existente.status !== 'ok' && existente.status !== 'erro') {
+          return json(res, 202, { ...existente });
+        }
+        const st = { started: new Date().toISOString(), status: 'gerando' };
+        TTS_ACTIVE.set(slug, st);
+        doTts(slug, voz).catch(() => {});
+        return json(res, 202, st);
+      } catch (e) {
+        return json(res, 400, { error: e.message });
+      }
+    });
+    return;
+  }
+  if (req.method === 'GET' && url.pathname.startsWith('/tts/')) {
+    const slug = url.pathname.split('/')[2];
+    const st = TTS_ACTIVE.get(slug);
+    if (!st) return json(res, 404, { error: 'Nenhuma narração para esse slug. Dispare POST /tts.' });
+    return json(res, 200, st);
   }
   res.writeHead(404); res.end();
 });
