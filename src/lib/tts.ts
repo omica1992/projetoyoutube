@@ -23,6 +23,13 @@ export function getGeminiTtsModel(): string {
   return getSecretEnv("GEMINI_TTS_MODEL") || "gemini-2.5-flash-preview-tts";
 }
 
+/** Cadeia de modelos: cada um tem limite de quota próprio no Google. */
+function modelosTts(): string[] {
+  const principal = getGeminiTtsModel();
+  const alternativos = ["gemini-2.5-flash-preview-tts", "gemini-3.8-flash-tts", "gemini-2.5-pro-preview-tts"];
+  return [principal, ...alternativos.filter((m) => m !== principal)];
+}
+
 function estimateWordWeights(words: string[]): number[] {
   return words.map((w) => {
     const clean = w.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/gi, "");
@@ -157,10 +164,10 @@ function encodeWavFromInt16(samples: Int16Array, sampleRate = SAMPLE_RATE): Buff
   return buffer;
 }
 
-async function synthesizeGeminiPhrase(frase: string, voz: GeminiVoiceId): Promise<Int16Array> {
+/** Um pedido a um modelo específico, já com retry em 429/5xx. */
+async function pedirGemini(model: string, frase: string, voz: GeminiVoiceId): Promise<Int16Array> {
   const apiKey = getSecretEnv("GEMINI_API_KEY");
   if (!apiKey) throw new Error("GEMINI_API_KEY_MISSING");
-  const model = getGeminiTtsModel();
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
   const body = {
@@ -235,6 +242,21 @@ async function synthesizeGeminiPhrase(frase: string, voz: GeminiVoiceId): Promis
     }
   }
   throw lastErr instanceof Error ? lastErr : new Error("Falha no Gemini TTS.");
+}
+
+/** Tenta o modelo principal e, se a quota dele estourar, os alternativos. */
+async function synthesizeGeminiPhrase(frase: string, voz: GeminiVoiceId): Promise<Int16Array> {
+  const modelos = modelosTts();
+  let ultimoErro: unknown;
+  for (const model of modelos) {
+    try {
+      return await pedirGemini(model, frase, voz);
+    } catch (err) {
+      ultimoErro = err;
+      if (!(err instanceof TtsQuotaError)) throw err;
+    }
+  }
+  throw ultimoErro instanceof Error ? ultimoErro : new Error("Falha no Gemini TTS.");
 }
 
 function synthesizeDemoPhrase(frase: string): Int16Array {
