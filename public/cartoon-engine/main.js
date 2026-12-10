@@ -1,4 +1,5 @@
 import * as THREE from './lib/three.module.js';
+import { GLTFLoader } from './lib/GLTFLoader.js';
 import * as T from './toon.js';
 import * as P from './paint.js';
 import { SHOTS, TOTAL, shotAt, camAt, dofAt, lightFor, actorsAt, worldAt, fxAt, CENARIO, ELEMENTOS, overlayAt, SB, LUGARES } from './cena.js';
@@ -115,6 +116,91 @@ const SETS = LUGARES.map((lg, i) => {
 let SET = SETS[0];
 const usarLugar = (i) => { SET = SETS[i] || SETS[0]; SETS.forEach((s, k) => { s.grupo.visible = s === SET; }); for (const c of clouds) c.visible = !SET.interior; };
 usarLugar(0);
+
+// ---------- props GLB realistas (Mint CC0) ----------
+// O adaptador manda os props com glbUrl; carregamos uma vez e colocamos na
+// locação certa, com altura real em metros (carro ~1,45 m). Os modelos do Mint
+// são PBR (textura + normal + metallicRoughness), então precisam de environment
+// map; sem isso o metal fica preto e o objeto parece de brinquedo.
+const ONDE_PROP = {
+  fundo: [0, 0, -7], esquerda: [-1.9, 0, -3.6], direita: [1.9, 0, -3.6], longe: [0, 0, -14],
+  mar: [3.4, 0, -9], centro: [0, 0, -4.4], 'fundo-esquerda': [-2.5, 0, -7],
+  'fundo-direita': [2.5, 0, -7], perto: [1.5, 0, 1.4],
+};
+function ambientePbr() {
+  const env = new THREE.Scene();
+  env.background = new THREE.Color('#dfe9f3');
+  const ceu = new THREE.Mesh(new THREE.SphereGeometry(60, 20, 10), new THREE.MeshBasicMaterial({ color: '#eaf3ff', side: THREE.BackSide }));
+  const chao = new THREE.Mesh(new THREE.SphereGeometry(59, 20, 10), new THREE.MeshBasicMaterial({ color: '#8b7a5f', side: THREE.BackSide }));
+  chao.position.y = -1.6;
+  const sol = new THREE.Mesh(new THREE.SphereGeometry(5, 12, 8), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+  sol.position.set(20, 28, -14);
+  env.add(ceu, chao, sol);
+  const pm = new THREE.PMREMGenerator(renderer);
+  const tex = pm.fromScene(env, 0.02).texture;
+  pm.dispose();
+  return tex;
+}
+const PROPS = Array.isArray(SB.props) ? SB.props : [];
+const PROPS_OBJS = [];
+if (PROPS.length) {
+  scene.environment = ambientePbr();
+  const loader = new GLTFLoader();
+  window.PROPS_OK = 0;
+  for (const p of PROPS) {
+    if (!p || !p.glbUrl) continue;
+    try {
+      const gltf = await loader.loadAsync(p.glbUrl);
+      const obj = gltf.scene || (gltf.scenes && gltf.scenes[0]);
+      if (!obj) continue;
+      // giro em graus antes de medir (a caixa envolvente muda com a rotação)
+      obj.rotation.y = ((Number(p.giro) || 0) * Math.PI) / 180;
+      obj.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(obj);
+      const h = Math.max(0.001, box.max.y - box.min.y);
+      const alvo = Number(p.altura || p.escala || 1.6);
+      obj.scale.setScalar(alvo / h);
+      obj.updateMatrixWorld(true);
+      const b2 = new THREE.Box3().setFromObject(obj);
+      const c = b2.getCenter(new THREE.Vector3());
+      const pos = [...(ONDE_PROP[p.onde] || ONDE_PROP.fundo)];
+      // objetos grandes (casa, navio, árvore) vão mais para o fundo para não
+      // engolir o ator no quadro vertical
+      if (alvo > 4) { pos[2] -= 4 + alvo * 0.35; pos[0] *= 1.25; }
+      obj.position.set(pos[0] - c.x + (Number(p.dx) || 0), -b2.min.y + (pos[1] || 0), pos[2] - c.z + (Number(p.dz) || 0));
+      obj.traverse((m) => {
+        if (!m.isMesh) return;
+        m.castShadow = true; m.receiveShadow = true;
+        const mats = Array.isArray(m.material) ? m.material : [m.material];
+        for (const mat of mats) {
+          if (!mat) continue;
+          if (mat.isMeshStandardMaterial) {
+            // modelos "metal 1.0 sem mapa" ficam pretos; suaviza
+            if (mat.metalness >= 0.95 && !mat.metalnessMap) mat.metalness = 0.55;
+            mat.envMapIntensity = 0.75;
+            mat.needsUpdate = true;
+          }
+        }
+      });
+      const idx = Math.max(0, LUGARES.findIndex((l) => l.id === p.lugar));
+      const set = SETS[idx] || SETS[0];
+      (set && set.grupo ? set.grupo : scene).add(obj);
+      PROPS_OBJS.push({ nome: p.nome || p.glbUrl, obj });
+      window.PROPS_OK++;
+      console.log('prop ok:', p.nome || p.glbUrl, alvo + 'm');
+    } catch (e) {
+      console.log('prop falhou:', p.nome || '', String((e && e.message) || e).slice(0, 120));
+    }
+  }
+}
+
+// diagnóstico: onde o prop caiu na tela (NDC -1..1) no último quadro renderizado
+window.propDebug = () => PROPS_OBJS.map(({ nome, obj }) => {
+  const v = new THREE.Vector3();
+  obj.getWorldPosition(v);
+  v.project(camera);
+  return { nome, ndc: [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)], pos: [+obj.position.x.toFixed(2), +obj.position.y.toFixed(2), +obj.position.z.toFixed(2)] };
+});
 
 // ---------- cards ----------
 const CW = 1200, CH = 2000, CM = 2.25; // canvas px, card height in metres (design 600x1000 -> 2.25 m)

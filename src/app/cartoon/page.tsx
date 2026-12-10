@@ -1,5 +1,5 @@
-import CartoonStudio from "@/components/CartoonStudio";
+import StudioApp from "@/components/StudioApp";
 
 export default function CartoonPage() {
-  return <CartoonStudio />;
+  return <StudioApp />;
 }

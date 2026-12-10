@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateStoryboard } from "@/lib/ai";
 import { ESTILOS_VIDEO, EstiloVideoId } from "@/lib/vocabulary";
+import { anexarPropsReais } from "@/lib/propsAuto";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -31,6 +32,10 @@ export async function POST(req: NextRequest) {
       req.nextUrl.searchParams.get("stream") === "1" ||
       (req.headers.get("accept") || "").includes("text/event-stream");
 
+    // Texto completo da história: título + pedido + falas. É dele que saem os
+    // objetos 3D reais (carro, caminhão, árvore...) do catálogo CC0.
+    const textoProps = [body.titulo?.trim(), body.pedido, ...frases].filter(Boolean).join(" ");
+
     if (wantStream) {
       const encoder = new TextEncoder();
       const stream = new ReadableStream({
@@ -50,6 +55,17 @@ export async function POST(req: NextRequest) {
               (step, total, label) => send("stage", { step, total, label }),
               estiloVideo
             );
+            if (body.slug) {
+              send("stage", { step: 5, total: 5, label: "Escolhendo objetos 3D realistas (CC0)..." });
+              const props = await anexarPropsReais(result.storyboard, body.slug, textoProps);
+              if (props.adicionados) {
+                send("stage", {
+                  step: 5,
+                  total: 5,
+                  label: `${props.adicionados} objeto(s) 3D realistas: ${props.nomes.join(", ")}`,
+                });
+              }
+            }
             send("done", result);
           } catch (err) {
             send("error", {
@@ -80,82 +96,14 @@ export async function POST(req: NextRequest) {
       estiloVideo
     );
 
-    // Props automáticos: extrai objetos citados nas frases e busca GLB CC0
-    // no Mint para o objeto-herói (best-effort; nunca quebra o storyboard).
-    try {
-      const { buscarModeloMint, baixarGlb, subirGlb, gravarGlbLocal } = await import("@/lib/mintProps");
-      const texto = frases.join(" ").toLowerCase();
-      const CANDIDATOS = [
-        ["tanque", "tank"],
-        ["carro", "car"],
-        ["caminhão", "truck"],
-        ["ambulância", "ambulance"],
-        ["trem", "locomotiva", "train"],
-        ["avião", "airplane", "plane"],
-        ["barco", "navio", "boat", "ship"],
-        ["foguete", "cohete", "rocket"],
-        ["astronauta", "astronaut"],
-        ["laboratório", "laboratory"],
-        ["farol", "lighthouse"],
-        ["cadeira", "chair"],
-        ["mesa", "table"],
-        ["computador", "computer"],
-        ["teclado", "keyboard"],
-        ["livro", "book"],
-        ["cafeteira", "coffee machine"],
-        ["microscópio", "microscope"],
-        ["capacete", "helmet"],
-        ["bicicleta", "bicycle"],
-        ["moto", "motorcycle"],
-        ["colher", "spoon"],
-        ["cama", "bed"],
-        ["árvore", "tree"],
-      ] as const;
-      const achados: string[] = [];
-      for (const termos of CANDIDATOS) {
-        if (termos.some((t) => texto.includes(t))) {
-          achados.push(termos[termos.length - 1]); // termo em inglês para busca
-          if (achados.length >= 3) break; // máx 3 props por vídeo
-        }
+    // Objetos 3D realistas: lê o texto da história, escolhe o kit de cena e
+    // baixa do Mint os GLBs PBR dos objetos citados (best-effort).
+    if (body.slug) {
+      try {
+        await anexarPropsReais(result.storyboard, body.slug, textoProps);
+      } catch {
+        // props automáticos são best-effort
       }
-      if (achados.length && body.slug) {
-        const project = await (await import("@/lib/storage")).getProject(body.slug);
-        if (project) {
-          const propsNovos: Array<{ nome: string; glbUrl: string; onde: string }> = [];
-          for (const termo of achados.slice(0, 2)) {
-            try {
-              const modelos = await buscarModeloMint(termo);
-              if (!modelos.length) continue;
-              const glb = await baixarGlb(modelos[0]);
-              const fileName = `${modelos[0].slug}.glb`;
-              const glbUrl =
-                (await subirGlb(body.slug, fileName, glb)) ||
-                (await gravarGlbLocal(body.slug, fileName, glb));
-              propsNovos.push({ nome: modelos[0].name, glbUrl, onde: "fundo" });
-            } catch {
-              // prop individual é best-effort
-            }
-          }
-          if (propsNovos.length) {
-            const sb = result.storyboard;
-            sb.props = propsNovos as never;
-            if (Array.isArray(sb.modelosCustom)) {
-              sb.modelosCustom.push(
-                ...propsNovos.map((p) => ({
-                  id: `prop_${p.nome.toLowerCase().replace(/\W+/g, "_").slice(0, 20)}`,
-                  nome: p.nome,
-                  onde: "fundo" as const,
-                  partes: [] as never[],
-                  glbUrl: p.glbUrl,
-                  fonte: "mint.gg (CC0)",
-                }))
-              );
-            }
-          }
-        }
-      }
-    } catch {
-      // props automáticos são best-effort
     }
 
     return NextResponse.json(result);

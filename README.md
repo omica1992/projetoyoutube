@@ -19,6 +19,25 @@ Na etapa Ideia, o seletor **Estilo** define duração, ritmo e quantidade de pla
 O guia completo (fórmula de história, visual, QA e o que ainda falta) está em
 [`docs/ESTILO-RICKSCLIPS.md`](docs/ESTILO-RICKSCLIPS.md).
 
+## Catálogo de cenas e objetos 3D realistas
+
+O storyboard escolhe automaticamente um **kit de cena** (estrada, cidade,
+floresta, laboratório, fazenda...) e baixa do acervo CC0 do **Mint** os GLBs
+PBR dos objetos citados na história — carro, caminhão, trem, vaca, árvore,
+microscópio — com altura real em metros. São ~7.550 modelos `realistic` no
+acervo, ~19 mil triângulos e ~2 MB por GLB.
+
+- Catálogo e regras: `src/lib/kitsCena.ts`
+- Busca/download: `src/lib/mintProps.ts`
+- Pipeline no storyboard: `src/lib/propsAuto.ts`
+- Documentação: [`docs/CATALOGO-KITS-3D.md`](docs/CATALOGO-KITS-3D.md)
+
+Inspecione o acervo sem gerar vídeo:
+
+```
+GET /api/props/catalogo?q=carro&glb=1
+```
+
 ## Motor de render (`engine/`)
 
 Os personagens são rigados com `stickrig.js` (cabeça branca chapada, corpo em pera, membros noodle e mãos em luva). A luz e o acabamento usam ACES, bloom, DOF e SMAA (`post.js`). O roteiro do projeto vira `script.json` e cada fala tem elenco, humor e enquadramento próprios (`scene.js`).

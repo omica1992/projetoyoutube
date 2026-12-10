@@ -261,6 +261,29 @@ export default function StepStoryboard({
         </div>
       )}
 
+      {storyboard.props && storyboard.props.length > 0 && (
+        <div className="studio-surface rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.03] p-4">
+          <p className="text-xs font-bold uppercase tracking-wider text-emerald-300">
+            Objetos 3D reais (Mint CC0) — {storyboard.props.length}
+          </p>
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            {storyboard.props.map((p, i) => (
+              <span
+                key={`${p.nome}-${i}`}
+                className="rounded-full border border-emerald-400/20 bg-black/30 px-2.5 py-1 text-[11px] text-slate-200"
+                title={p.glbUrl}
+              >
+                {p.nome}
+                {p.altura ? <span className="text-slate-500"> · {p.altura} m</span> : null}
+              </span>
+            ))}
+          </div>
+          <p className="mt-2 text-[10px] text-slate-500">
+            Modelos PBR realistas escolhidos a partir das palavras da história, com escala em metros.
+          </p>
+        </div>
+      )}
+
       {/* Elenco 3D */}
       <div className="studio-surface rounded-2xl p-5">
         <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">

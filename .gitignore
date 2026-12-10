@@ -26,3 +26,7 @@ entregas/
 
 .vercel
 engine/ve.tmp.json
+
+# teste local de props (GLB baixado para still)
+public/videos/proptest/
+

@@ -538,8 +538,18 @@ export interface Storyboard {
   cenarioCustom?: string;
   lugares?: LugarDef[];
   modelosCustom?: CustomModel3D[];
-  /** Props GLB CC0 carregados direto pelo motor (motor: SCRIPT.props). */
-  props?: Array<{ nome: string; glbUrl: string; onde: string }>;
+  /** Props GLB realistas (Mint CC0) carregados direto pelo motor (motor: SCRIPT.props). */
+  props?: Array<{
+    nome: string;
+    glbUrl: string;
+    onde: string;
+    /** Altura real do objeto em metros (carro ~1,45 m). */
+    altura?: number;
+    /** Lugar do storyboard onde o objeto aparece. */
+    lugar?: string;
+    /** Rotação em graus. */
+    giro?: number;
+  }>;
   fenomenos?: Fenomeno3D[];
   clima: ClimaId;
   estiloVisual: EstiloVisualId;

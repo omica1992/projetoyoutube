@@ -6,3 +6,5 @@ node_modules
 /tmp-still-6.jpg
 .env*
 *.mp4
+public/videos/proptest
+
