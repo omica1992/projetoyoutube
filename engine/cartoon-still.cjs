@@ -88,10 +88,11 @@ const CHROME = process.env.CHROME ||
 
   const storyboard = JSON.parse(fs.readFileSync(SB_FILE, 'utf8'));
   const tempos = fs.existsSync(TM_FILE) ? JSON.parse(fs.readFileSync(TM_FILE, 'utf8')) : null;
-  await page.evaluateOnNewDocument((sb, tm) => {
+  await page.evaluateOnNewDocument((sb, tm, boneco) => {
     window.STORYBOARD = sb;
     window.TEMPOS = tm;
-  }, storyboard, tempos);
+    if (boneco) window.BONECO = boneco;
+  }, storyboard, tempos, flags.boneco || null);
 
   const t0 = Date.now();
   await page.goto(`http://127.0.0.1:${port}/cartoon-engine/index.html`, { waitUntil: 'domcontentloaded' });

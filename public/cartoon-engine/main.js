@@ -1,6 +1,7 @@
 import * as THREE from './lib/three.module.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
 import { makeStickRig } from './stickrig.js?v=20261211h';
+import * as CUT from './cutout.js';
 import * as T from './toon.js';
 import * as P from './paint.js';
 import { SHOTS, TOTAL, shotAt, camAt, dofAt, lightFor, actorsAt, worldAt, fxAt, CENARIO, ELEMENTOS, overlayAt, SB, LUGARES } from './cena.js?v=20261211h';
@@ -280,7 +281,19 @@ function opcoesAtor(f) {
 
 const RIGS = {};
 window.RIGS = RIGS;
+const CUTOUTS = {};
+window.CUTOUTS = CUTOUTS;
+const BONECO2D = window.BONECO === '2d';
 for (const a of SB.elenco || []) {
+  if (BONECO2D) {
+    const rig = CUT.build(a.ficha || {});
+    rig.root.position.set(0, -50, 0);
+    rig.root.visible = false;
+    scene.add(rig.root);
+    rig.crianca = a.ficha?.corpo === 'crianca';
+    CUTOUTS[a.id] = rig;
+    continue;
+  }
   const rig = SR.build(opcoesAtor(a.ficha || {}), new THREE.Vector3(0, -50, 0), 0);
   rig.root.visible = false;
   rig.root.traverse((m) => { if (m.isMesh || m.isSkinnedMesh) { m.castShadow = true; m.receiveShadow = false; } });
@@ -438,7 +451,7 @@ const beatAt = (id, f) => {
 };
 
 function planejar3D(atores, S, f) {
-  const ids = ((S.quem && S.quem.length ? S.quem : (SB.elenco || []).map((a) => a.id)) || []).filter((id) => RIGS[id]);
+  const ids = ((S.quem && S.quem.length ? S.quem : (SB.elenco || []).map((a) => a.id)) || []).filter((id) => (BONECO2D ? CUTOUTS[id] : RIGS[id]));
   const principais = atores.filter((a) => !a.peq && (a.order || 2) < 5);
   const idFoco = ids.find((id) => id === S.foco) || ids[0] || null;
   const aFoco = principais[0] || null;
@@ -560,7 +573,7 @@ function inclinar(rig, fwd, right, ang, desce) {
 }
 
 const atores3D = (lista, camera, f, S) => {
-  const ids = ((S.quem && S.quem.length ? S.quem : (SB.elenco || []).map((a) => a.id)) || []).filter((id) => RIGS[id]);
+  const ids = ((S.quem && S.quem.length ? S.quem : (SB.elenco || []).map((a) => a.id)) || []).filter((id) => (BONECO2D ? CUTOUTS[id] : RIGS[id]));
   const principais = lista.filter((a) => !a.peq && (a.order || 2) < 5);
   const t = f / 30;
   const P = PLANO3D;
@@ -762,6 +775,138 @@ const atores3D = (lista, camera, f, S) => {
     s.material.opacity = 0.38 * (1 - u);
     s.scale.setScalar(0.20 + u * 0.40);
   });
+};
+
+// ---------- elenco 2.5D chapado (PADRÃO ÚNICO) ----------
+// Mesma direção (PLANO3D, batidas, GESTOS, SEQ) dirigindo marionetes chapadas
+// em vez do rig Xbot. Sem profundidade para atravessar: sem mão-no-corpo,
+// sem cabelo-barba, sem pé deslizando, sem lookAt.
+const GESTOS25 = {
+  mostrar: { L: 'hip', R: 'up' }, erguer: { L: 'hip', R: 'up' }, segurar: { L: 'hip', R: 'up' },
+  falar: { L: 'hip', R: 'talk' }, rir: { L: 'belly', R: 'belly' }, comemorar: { L: 'up', R: 'up' },
+  acenar: { L: 'hang', R: 'wave' }, apontar: { L: 'hip', R: 'point' }, surpreso: { L: 'up', R: 'up' },
+  tremer: { L: 'up', R: 'up' }, assustar: { L: 'up', R: 'up' }, bravo: { L: 'hip', R: 'point' },
+  pensar: { L: 'hip', R: 'chin' }, debochar: { L: 'hip', R: 'point' }, dancar: { L: 'up', R: 'hip' },
+};
+const PROP_TRABALHO = { limpar: 'pano', bater: 'martelo', despejar: 'garrafa', girar: 'chave', apertar: 'martelo', consertar: 'chave' };
+const atores25D = (lista, camera, f, S) => {
+  const ids = ((S.quem && S.quem.length ? S.quem : (SB.elenco || []).map((a) => a.id)) || []).filter((id) => (BONECO2D ? CUTOUTS[id] : RIGS[id]));
+  const principais = lista.filter((a) => !a.peq && (a.order || 2) < 5);
+  const t = f / 30;
+  const P = PLANO3D;
+  principais.forEach((a, i) => {
+    const id = ids[i]; const rig = CUTOUTS[id]; if (!rig) return;
+    const { root } = rig;
+    root.visible = true;
+    if (root.parent !== SET.grupo) SET.grupo.add(root);
+    root.scale.setScalar(a.s || 1);
+    let o = null; try { o = JSON.parse(a.key)[1]; } catch {}
+    o = o || {};
+    const acaoTxt = (S.acoes && S.acoes[id]) || (S.foco === id ? S.acao : '') || '';
+    let acao = String(typeof acaoTxt === 'object' && acaoTxt ? acaoTxt.acao : acaoTxt);
+    const beat = beatAt(id, f);
+    if (beat && beat.acao) acao = String(beat.acao);
+    if (beat && beat.expr) o.expr = beat.expr;
+    if (beat && (beat.prop || beat.mao)) o.prop = beat.prop || beat.mao;
+    const foco = id === P.idFoco;
+    const modo = foco ? P.modo : 'livre';
+    const andando = ['andar', 'correr', 'entrar', 'sair'].includes(acao) || (o && o.step > 0);
+    let px = (a.x || 0) + (foco ? P.dx : P.dx * 0.85);
+    let pz = (a.z || 0) + (foco ? P.dz : P.dz * 0.85);
+    if (beat && Array.isArray(beat.pos)) { px = beat.pos[0]; pz = beat.pos[1]; }
+    const by = a.y || 0;
+    root.rotation.order = 'YXZ';
+    root.position.set(px, by, pz);
+    const yawCam = Math.atan2(camera.position.x - px, camera.position.z - pz);
+    let yaw = yawCam;
+    if (foco && P.yaw != null) {
+      let dy = ((P.yaw - yawCam + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      const lim = P.modo === 'trabalho' ? 0.85 : 0.20;
+      dy = Math.max(-lim, Math.min(lim, dy));
+      yaw = yawCam + dy;
+    }
+    if (andando && ['andar', 'correr', 'entrar', 'sair'].includes(acao)) yaw = Math.PI / 2;
+    if (beat && beat.yaw != null) yaw = Number(beat.yaw);
+    root.rotation.set(0, yaw, 0);
+    root.updateMatrixWorld(true);
+    _fwd.set(Math.sin(yaw), 0, Math.cos(yaw));
+    _right.set(Math.cos(yaw), 0, -Math.sin(yaw));
+    const seq = (SEQ[acao] || [acao]);
+    const progresso = Math.min(1, Math.max(0, (f - (S.a || 0)) / Math.max(1, (S.b || f) - (S.a || 0))));
+    const sub = modo === 'trabalho' && seq.length > 1 ? seq[Math.min(seq.length - 1, Math.floor(progresso * seq.length))] : acao;
+    const po = { L: 'hang', R: 'hang', andando, inclinar: 0, olhar: 0 };
+    if (modo === 'trabalho') {
+      po.inclinar = 0.30;
+      const dCam = new THREE.Vector3(camera.position.x - px, 0, camera.position.z - pz).normalize();
+      const dirTela = new THREE.Vector3(dCam.z, 0, -dCam.x);
+      const ladoProp = Math.sign((P.prop ? P.prop.x : 1) - px) || 1;
+      const alvo = (y, lat, fre) => new THREE.Vector3(px, y, pz)
+        .addScaledVector(dirTela, ladoProp * lat)
+        .addScaledVector(dCam, fre);
+      const A = alvo(1.25, 0.62, 0.44);
+      if (sub === 'limpar') { A.x += dirTela.x * Math.sin(t * 7) * 0.22; A.z += dirTela.z * Math.sin(t * 7) * 0.22; }
+      if (sub === 'bater') { A.y += 0.26 * Math.max(0, Math.sin(t * 11)); }
+      if (sub === 'despejar') { A.y = 1.50 + Math.sin(t * 3) * 0.03; }
+      if (sub === 'girar') { A.y = 1.14 + Math.sin(t * 9) * 0.11; }
+      const maoA = ladoProp < 0 ? 'L' : 'R';
+      const para2d = (v) => [(v.x - px) * _right.x + (v.z - pz) * _right.z, v.y - by];
+      const pa = para2d(A);
+      if (maoA === 'L') { po.ikL = pa; po.L = 'work'; po.R = 'hold'; }
+      else { po.ikR = pa; po.R = 'work'; po.L = 'hold'; }
+      o.expr = acao === 'bater' || sub === 'bater' || acao === 'girar' || sub === 'girar' ? 'pained' : 'think';
+    } else if (modo === 'reagir') {
+      po.L = 'up'; po.R = 'up';
+      o.expr = 'assustado';
+    } else {
+      const g = GESTOS25[acao] || { L: o && o.L, R: o && o.R };
+      po.L = (g.L && g.L !== 'hang') ? g.L : 'hang';
+      po.R = (g.R && g.R !== 'hang') ? g.R : 'hang';
+      if (acao === 'rir') po.inclinar = -0.10;
+      if (acao === 'comemorar') po.inclinar = -0.04;
+    }
+    const propId = (modo === 'trabalho' ? (PROP_TRABALHO[sub] || null) : null) || (o && o.prop) || (S.objetos && S.objetos[id]) || null;
+    const EXPR_ACAO = { mostrar: 'orgulhoso', erguer: 'feliz', segurar: 'pensativo', comemorar: 'feliz', acenar: 'sorrindo', rir: 'rindo', andar: 'feliz', surpreso: 'assustado', tremer: 'assustado', apontar: 'serio', debochar: 'debochado' };
+    if (modo !== 'trabalho' && EXPR_ACAO[acao]) o.expr = EXPR_ACAO[acao];
+    CUT.equipar(rig, ladoPropMao(propId, po), propId);
+    const TM = window.TEMPOS;
+    const fr = TM && TM.frases ? TM.frases[S.frase] : null;
+    const falaAcao = ['falar', 'gritar', 'bravo', 'debochar', 'cantar'].includes(acao) || !!(o && o.boca);
+    const falando = !!(falaAcao && fr && fr.palavras && fr.palavras.some((w) => t >= w.s && t < w.e));
+    CUT.rosto(rig, (o && o.expr) || 'neutro', falando, t);
+    CUT.posar(rig, camera, po, f);
+  });
+  const ativos = new Set(ids.slice(0, principais.length));
+  for (const id in CUTOUTS) if (!ativos.has(id)) CUTOUTS[id].root.visible = false;
+
+  // Motor tremendo/fumegando (igual ao 3D: o prop reage ao roteiro).
+  const prop = P.prop;
+  const efeito = String(S.efeito || '');
+  const textoFrase = String((window.TEMPOS && window.TEMPOS.frases && window.TEMPOS.frases[S.frase] || {}).texto || '');
+  const tremendo = /fumaca|tremor|tremer/.test(efeito) || /treme|ronca|cospe|fumaca/.test(textoFrase);
+  if (prop) {
+    if (tremendo) {
+      prop.obj.position.x = prop.x + Math.sin(f * 2.3) * 0.045;
+      prop.obj.rotation.z = Math.sin(f * 3.1) * 0.014;
+    } else {
+      prop.obj.position.x = prop.x;
+      prop.obj.rotation.z = 0;
+    }
+  }
+  const escape = prop ? { x: prop.x + (prop.x > 0 ? 0.45 : -0.45), z: prop.z + 0.65 } : null;
+  SMOKE.forEach((s, i) => {
+    s.visible = !!(tremendo && prop);
+    if (!s.visible) return;
+    const u = (((f / 30) * 0.8 + i / 7) % 1 + 1) % 1;
+    s.position.set(escape.x + u * 0.26 + Math.sin(i * 2.1) * 0.08, 1.55 + u * 1.35, escape.z + Math.cos(i * 1.7) * 0.10);
+    s.material.opacity = 0.38 * (1 - u);
+    s.scale.setScalar(0.20 + u * 0.40);
+  });
+};
+const ladoPropMao = (propId, po) => {
+  if (!propId) return 'R';
+  if (po.L === 'work') return 'L';
+  if (po.R === 'work') return 'R';
+  return 'R';
 };
 
 // ---------- cards ----------
@@ -995,7 +1140,8 @@ window.renderFrame = (f) => {
   camera.fov = C.fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   placeSun(L, new THREE.Vector3(...(C.shadowAt || C.look)));
   drawActors([...atores, ...fxAt(f, T)], camera);
-  atores3D(atores, camera, f, S);
+  if (BONECO2D) atores25D(atores, camera, f, S);
+  else atores3D(atores, camera, f, S);
   // sonda de direção: o que o motor viu neste quadro (para o QA still × MP4)
   try {
     const dbg = { f, plano: S.id, acao: S.acao, objetos: S.objetos || null, mao: {} };
