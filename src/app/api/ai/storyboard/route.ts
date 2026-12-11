@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateStoryboard } from "@/lib/ai";
-import { ESTILOS_VIDEO, EstiloVideoId } from "@/lib/vocabulary";
+import { ESTILOS_VIDEO, EstiloVideoId, normalizarEstiloVideo } from "@/lib/vocabulary";
 import { anexarPropsReais } from "@/lib/propsAuto";
 
 export const runtime = "nodejs";
@@ -17,10 +17,7 @@ export async function POST(req: NextRequest) {
       slug?: string;
       estiloVideo?: string;
     };
-    const estiloVideo: EstiloVideoId =
-      body.estiloVideo && body.estiloVideo in ESTILOS_VIDEO
-        ? (body.estiloVideo as EstiloVideoId)
-        : "estudio";
+    const estiloVideo: EstiloVideoId = normalizarEstiloVideo(body.estiloVideo);
     const frases = Array.isArray(body.frases)
       ? body.frases.map((f) => String(f).trim()).filter(Boolean)
       : [];

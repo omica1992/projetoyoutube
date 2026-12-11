@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ArrowRight, Clapperboard, Lightbulb, Loader2, PenLine, Sparkles } from "lucide-react";
 import {
   ESTILOS_VIDEO,
@@ -38,7 +38,7 @@ interface StepIdeaProps {
   modeloIA?: string;
 }
 
-const SUGESTOES_RAPIDAS = [
+const SUGESTOES_POOL = [
   {
     tag: "Comédia · Neon",
     tagClass: "text-emerald-300 bg-emerald-500/10 border-emerald-500/25",
@@ -63,7 +63,88 @@ const SUGESTOES_RAPIDAS = [
     texto: "um faroleiro solitário que apaga a luz do farol toda meia-noite para esconder um segredo",
     cenario: "penhasco à beira-mar com farol e tempestade",
   },
+  {
+    tag: "Corrida · Cidade",
+    tagClass: "text-sky-300 bg-sky-500/10 border-sky-500/25",
+    texto: "o entregador que atravessou a cidade em nove minutos porque o app calculou a rota errada",
+    cenario: "avenida movimentada ao amanhecer com motos e prédios",
+  },
+  {
+    tag: "Comédia · Casa",
+    tagClass: "text-emerald-300 bg-emerald-500/10 border-emerald-500/25",
+    texto: "o cachorro que aprendeu a abrir a geladeira e virou sócio da família",
+    cenario: "cozinha aconchegante com geladeira, azulejos e mesa posta",
+  },
+  {
+    tag: "Escola · Reviravolta",
+    tagClass: "text-blue-300 bg-blue-500/10 border-blue-500/25",
+    texto: "a professora que provou que o dever de casa era impossível usando uma régua e um espelho",
+    cenario: "sala de aula antiga com lousa, carteiras e janelas grandes",
+  },
+  {
+    tag: "História real · Campo",
+    tagClass: "text-rose-300 bg-rose-500/10 border-rose-500/25",
+    texto: "o mecânico que consertou um trator com uma colher de sopa no meio da plantação",
+    cenario: "oficina rural com trator, ferramentas e poeira no ar",
+  },
+  {
+    tag: "Cidade · Absurdo",
+    tagClass: "text-amber-300 bg-amber-500/10 border-amber-500/25",
+    texto: "a cidade inteira parou porque um semáforo ficou verde para sempre",
+    cenario: "cruzamento urbano movimentado com prédios, carros e faixas",
+  },
+  {
+    tag: "Curiosidade · Padaria",
+    tagClass: "text-orange-300 bg-orange-500/10 border-orange-500/25",
+    texto: "o padeiro que assou o pão mais caro do mundo por causa de um erro na receita",
+    cenario: "padaria de bairro com forno a lenha, vitrine e farinha no ar",
+  },
+  {
+    tag: "Fazenda · Desfile",
+    tagClass: "text-lime-300 bg-lime-500/10 border-lime-500/25",
+    texto: "a vaca que fugiu da fazenda e foi parar no meio do desfile da cidade",
+    cenario: "rua de desfile com multidão, faixas e fazenda ao fundo",
+  },
+  {
+    tag: "Mistério · Mar",
+    tagClass: "text-violet-300 bg-violet-500/10 border-violet-500/25",
+    texto: "o pescador que fisgou um baú com uma carta de cem anos dentro",
+    cenario: "cais de madeira ao pôr do sol com barco, mar e gaivotas",
+  },
+  {
+    tag: "Obra · Descoberta",
+    tagClass: "text-amber-300 bg-amber-500/10 border-amber-500/25",
+    texto: "o pedreiro que achou um túnel embaixo do banheiro da obra",
+    cenario: "canteiro de obra com andaimes, brita e um buraco no chão",
+  },
+  {
+    tag: "Sci-Fi · Órbita",
+    tagClass: "text-cyan-300 bg-cyan-500/10 border-cyan-500/25",
+    texto: "o astronauta que perdeu a chave de fenda no espaço e resolveu com fita adesiva",
+    cenario: "estação espacial com painéis, cabos e janela para a Terra",
+  },
+  {
+    tag: "Biblioteca · Segredo",
+    tagClass: "text-violet-300 bg-violet-500/10 border-violet-500/25",
+    texto: "a bibliotecária que escondeu o livro mais perigoso da cidade atrás de um dicionário",
+    cenario: "biblioteca antiga com estantes altas, escada e luz âmbar",
+  },
+  {
+    tag: "Noite · Mistério",
+    tagClass: "text-sky-300 bg-sky-500/10 border-sky-500/25",
+    texto: "o taxista que sabia o nome de todos os passageiros antes de eles entrarem",
+    cenario: "rua noturna com táxi amarelo, neblina e letreiros",
+  },
 ];
+
+function sortearSugestoes(quantas = 4) {
+  const copia = [...SUGESTOES_POOL];
+  for (let i = copia.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copia[i], copia[j]] = [copia[j], copia[i]];
+  }
+  return copia.slice(0, quantas);
+}
 
 function HeroEmblem() {
   return (
@@ -106,6 +187,11 @@ export default function StepIdea({
 }: StepIdeaProps) {
   const [ideias, setIdeias] = useState<IdeaItem[]>([]);
   const [loadingIdeias, setLoadingIdeias] = useState(false);
+  const [sugestoes, setSugestoes] = useState(() => SUGESTOES_POOL.slice(0, 4));
+
+  useEffect(() => {
+    setSugestoes(sortearSugestoes());
+  }, []);
   const [providerMsg, setProviderMsg] = useState("");
   const [ideiasErro, setIdeiasErro] = useState("");
 
@@ -155,11 +241,23 @@ export default function StepIdea({
         </p>
       </div>
 
-      {/* 4 sugestões em Grid 2x2 com profundidade e badges temáticas */}
-      <div className="mt-7 grid w-full gap-2.5 sm:grid-cols-2">
-        {SUGESTOES_RAPIDAS.map((item, idx) => (
+      {/* sugestões sorteadas com badges temáticas */}
+      <div className="mt-7 flex w-full items-center justify-between">
+        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+          Sugestões rápidas
+        </span>
+        <button
+          type="button"
+          onClick={() => setSugestoes(sortearSugestoes())}
+          className="flex items-center gap-1 rounded-lg border border-white/10 px-2 py-1 text-[10px] text-slate-400 transition hover:border-white/25 hover:text-white"
+        >
+          <Sparkles className="h-3 w-3" /> Trocar
+        </button>
+      </div>
+      <div className="mt-2.5 grid w-full gap-2.5 sm:grid-cols-2">
+        {sugestoes.map((item) => (
           <button
-            key={idx}
+            key={item.texto}
             type="button"
             onClick={() => {
               onPedidoChange(item.texto);
@@ -189,7 +287,7 @@ export default function StepIdea({
             value={pedido}
             onChange={(e) => onPedidoChange(e.target.value)}
             rows={3}
-            placeholder="Descreva o vídeo que você quer. Ex.: a faxineira da academia que humilhou o campeão de peso sem querer"
+            placeholder="Descreva o vídeo que você quer. Ex.: o entregador que atravessou a cidade em nove minutos por causa de uma rota errada"
             className="w-full resize-none bg-transparent text-[15px] leading-relaxed text-white placeholder:text-slate-500 focus:outline-none"
           />
 
@@ -247,11 +345,11 @@ export default function StepIdea({
                   Duração
                 </span>
                 <div className="flex items-center rounded-lg border border-white/[0.08] bg-black/50 p-0.5">
-                  {[20, 30, 45, 60, 90].map((d) => (
+                  {[30, 60, 90].map((d) => (
                     <button
                       key={d}
                       type="button"
-                      disabled={estiloVideo !== "estudio"}
+                      disabled
                       onClick={() => onDuracaoChange(d)}
                       className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold transition ${
                         duracaoAlvo === d
@@ -281,12 +379,10 @@ export default function StepIdea({
               </label>
             </div>
 
-            {estiloVideo !== "estudio" && (
-              <p className="mt-2 rounded-lg border border-violet-500/25 bg-violet-500/[0.06] px-3 py-2 text-[11px] leading-relaxed text-violet-200">
-                <strong>{ESTILOS_VIDEO[estiloVideo].nome}:</strong>{" "}
-                {ESTILOS_VIDEO[estiloVideo].descricao} Estrutura: {ESTILOS_VIDEO[estiloVideo].estrutura}.
-              </p>
-            )}
+            <p className="mt-2 rounded-lg border border-violet-500/25 bg-violet-500/[0.06] px-3 py-2 text-[11px] leading-relaxed text-violet-200">
+              <strong>{ESTILOS_VIDEO[estiloVideo].nome}:</strong>{" "}
+              {ESTILOS_VIDEO[estiloVideo].descricao} Estrutura: {ESTILOS_VIDEO[estiloVideo].estrutura}.
+            </p>
 
             <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
               <button

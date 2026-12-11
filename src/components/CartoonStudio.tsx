@@ -18,6 +18,7 @@ import { gerarNarracaoCompleta } from "@/lib/ttsClient";
 import {
   ESTILOS_VIDEO,
   EstiloVideoId,
+  normalizarEstiloVideo,
   FORMATOS,
   FormatoId,
   GeminiVoiceId,
@@ -106,12 +107,37 @@ async function consumeSse<T>(
 const ESTRELAS =
   "M12 0C13.4 10.6 13.4 10.6 24 12C13.4 13.4 13.4 13.4 12 24C10.6 13.4 10.6 13.4 0 12C10.6 10.6 10.6 10.6 12 0Z";
 
-const EXEMPLOS: Array<[string, string]> = [
+const EXEMPLOS_POOL: Array<[string, string]> = [
   ["a faxineira da academia que humilhou o campeão de peso sem querer", "academia moderna com neon verde, racks de peso e espelhos"],
   ["o relojoeiro que atrasou todos os relógios da cidade em sete minutos e salvou o trem", "oficina antiga de relógios com engrenagens girando e lareira"],
   ["um faroleiro teimoso apaga o farol numa noite de tempestade", "promontório com farol antigo, mar revolto e pedras"],
   ["todo mundo joga água fervendo no para-brisa congelado até descobrir este truque", "rua coberta de neve no inverno com pinheiros e casas"],
+  ["o entregador que atravessou a cidade em nove minutos porque o app calculou a rota errada", "avenida movimentada ao amanhecer com motos e prédios"],
+  ["a professora que provou que o dever de casa era impossível usando uma régua e um espelho", "sala de aula antiga com lousa, carteiras e janelas grandes"],
+  ["o cachorro que aprendeu a abrir a geladeira e virou sócio da família", "cozinha aconchegante com geladeira, azulejos e mesa posta"],
+  ["o mecânico que consertou um trator com uma colher de sopa no meio da plantação", "oficina rural com trator, ferramentas e poeira no ar"],
+  ["a cidade inteira parou porque um semáforo ficou verde para sempre", "cruzamento urbano movimentado com prédios, carros e faixas"],
+  ["o astronauta que perdeu a chave de fenda no espaço e resolveu com fita adesiva", "estação espacial com painéis, cabos e janela para a Terra"],
+  ["o padeiro que assou o pão mais caro do mundo por causa de um erro na receita", "padaria de bairro com forno a lenha, vitrine e farinha no ar"],
+  ["a vaca que fugiu da fazenda e foi parar no meio do desfile da cidade", "rua de desfile com multidão, faixas e fazenda ao fundo"],
+  ["o programador que consertou o site da prefeitura com uma linha de código e um café", "escritório noturno com monitores, café e luz azul"],
+  ["a enfermeira que descobriu o diagnóstico certo olhando o sapato do paciente", "corredor de hospital com macas, luz fria e azulejos"],
+  ["o pescador que fisgou um baú com uma carta de cem anos dentro", "cais de madeira ao pôr do sol com barco, mar e gaivotas"],
+  ["o pedreiro que achou um túnel embaixo do banheiro da obra", "canteiro de obra com andaimes, brita e um buraco no chão"],
+  ["o músico de metrô que virou atração de show depois de um vídeo de doze segundos", "estação de metrô movimentada com azulejos e luz fluorescente"],
+  ["a bibliotecária que escondeu o livro mais perigoso da cidade atrás de um dicionário", "biblioteca antiga com estantes altas, escada e luz âmbar"],
+  ["o taxista que sabia o nome de todos os passageiros antes de eles entrarem", "rua noturna com táxi amarelo, neblina e letreiros"],
+  ["o menino que consertou o relógio da praça e a cidade ganhou uma hora de sol", "praça central com relógio antigo, árvores e bancos"],
 ];
+
+function sortearExemplos(quantos = 4): Array<[string, string]> {
+  const copia = [...EXEMPLOS_POOL];
+  for (let i = copia.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copia[i], copia[j]] = [copia[j], copia[i]];
+  }
+  return copia.slice(0, quantos);
+}
 
 function Logo({ hero = false }: { hero?: boolean }) {
   return (
@@ -134,8 +160,8 @@ export default function CartoonStudio() {
   const [pedido, setPedido] = useState("");
   const [cenarioCustom, setCenarioCustom] = useState("");
   const [formato, setFormato] = useState<FormatoId>("automatico");
-  const [estiloVideo, setEstiloVideo] = useState<EstiloVideoId>("estudio");
-  const [duracaoAlvo, setDuracaoAlvo] = useState(30);
+  const [estiloVideo, setEstiloVideo] = useState<EstiloVideoId>("ricksclips60");
+  const [duracaoAlvo, setDuracaoAlvo] = useState(60);
   const [roteiro, setRoteiro] = useState<ScriptData | null>(null);
   const [storyboard, setStoryboard] = useState<Storyboard | null>(null);
   const [tempos, setTempos] = useState<TimingsData | null>(null);
@@ -145,6 +171,9 @@ export default function CartoonStudio() {
   const [providerVoz, setProviderVoz] = useState("");
 
   const [ideas, setIdeas] = useState<IdeaItem[] | null>(null);
+  // Sugestões sorteadas no cliente (evita hydration mismatch): SSR usa as
+  // quatro primeiras, o efeito troca por uma amostra aleatória do pool.
+  const [exemplos, setExemplos] = useState<Array<[string, string]>>(() => EXEMPLOS_POOL.slice(0, 4));
   const [activeTask, setActiveTask] = useState<ActiveTask | null>(null);
   const [stageProgress, setStageProgress] = useState<StageProgress | null>(null);
   const [loadingScript, setLoadingScript] = useState(false);
@@ -166,6 +195,10 @@ export default function CartoonStudio() {
   const [queuedCount, setQueuedCount] = useState(0);
   const conversaRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setExemplos(sortearExemplos());
+  }, []);
 
   useEffect(() => {
     const link = document.createElement("link");
@@ -484,7 +517,11 @@ export default function CartoonStudio() {
     setProviderVoz(p.estado?.providerVoz || "");
     if (p.estado?.voz) setVoz(p.estado.voz);
     const estiloSalvo = p.estado?.estiloVideo || p.roteiro?.estiloVideo;
-    if (estiloSalvo) setEstiloVideo(estiloSalvo);
+    if (estiloSalvo) {
+      const estilo = normalizarEstiloVideo(estiloSalvo);
+      setEstiloVideo(estilo);
+      setDuracaoAlvo(ESTILOS_VIDEO[estilo].duracao);
+    }
     setIdeas(null);
     setErrorBanner("");
     setStatusBanner("");
@@ -495,8 +532,8 @@ export default function CartoonStudio() {
     setPedido("");
     setCenarioCustom("");
     setFormato("automatico");
-    setEstiloVideo("estudio");
-    setDuracaoAlvo(30);
+    setEstiloVideo("ricksclips60");
+    setDuracaoAlvo(60);
     setRoteiro(null);
     setStoryboard(null);
     setTempos(null);
@@ -784,7 +821,7 @@ export default function CartoonStudio() {
                     elenco toon e direção própria no motor do Cartoon.
                   </p>
                   <div className="sugestoes">
-                    {EXEMPLOS.map(([t, cen]) => (
+                    {exemplos.map(([t, cen]) => (
                       <button
                         key={t}
                         type="button"
@@ -797,6 +834,14 @@ export default function CartoonStudio() {
                         {t}
                       </button>
                     ))}
+                    <button
+                      type="button"
+                      onClick={() => setExemplos(sortearExemplos())}
+                      style={{ opacity: 0.65 }}
+                      title="Sortear outras sugestões"
+                    >
+                      ↻ trocar sugestões
+                    </button>
                   </div>
                 </div>
               </div>
@@ -969,7 +1014,7 @@ export default function CartoonStudio() {
                     e.currentTarget.form?.requestSubmit();
                   }
                 }}
-                placeholder="Descreva o vídeo que você quer. Ex.: a faxineira da academia que humilhou o campeão de peso sem querer"
+                placeholder="Descreva o vídeo que você quer. Ex.: o entregador que atravessou a cidade em nove minutos por causa de uma rota errada"
               />
               <div className="linha-cenario">
                 <input
@@ -1014,10 +1059,10 @@ export default function CartoonStudio() {
                     Duração{" "}
                     <select
                       value={duracaoAlvo}
-                      disabled={estiloVideo !== "estudio"}
+                      disabled
                       onChange={(e) => setDuracaoAlvo(Number(e.target.value))}
                     >
-                      {[20, 30, 45, 60].map((s) => (
+                      {[30, 60, 90].map((s) => (
                         <option key={s} value={s}>
                           {s} s
                         </option>
@@ -1046,19 +1091,17 @@ export default function CartoonStudio() {
                     <Film size={15} /> IA escreve o roteiro
                   </button>
                 </div>
-                {estiloVideo !== "estudio" && (
-                  <p
-                    style={{
-                      flexBasis: "100%",
-                      margin: "2px 0 0",
-                      fontSize: 11,
-                      lineHeight: 1.5,
-                      color: "var(--mut)",
-                    }}
-                  >
-                    {ESTILOS_VIDEO[estiloVideo].nome}: {ESTILOS_VIDEO[estiloVideo].descricao}
-                  </p>
-                )}
+                <p
+                  style={{
+                    flexBasis: "100%",
+                    margin: "2px 0 0",
+                    fontSize: 11,
+                    lineHeight: 1.5,
+                    color: "var(--mut)",
+                  }}
+                >
+                  {ESTILOS_VIDEO[estiloVideo].nome}: {ESTILOS_VIDEO[estiloVideo].descricao}
+                </p>
               </div>
             </div>
           </form>

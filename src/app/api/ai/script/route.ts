@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateScript } from "@/lib/ai";
-import { ESTILOS_VIDEO, EstiloVideoId, FORMATOS, FormatoId } from "@/lib/vocabulary";
+import { ESTILOS_VIDEO, EstiloVideoId, FORMATOS, FormatoId, normalizarEstiloVideo } from "@/lib/vocabulary";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -21,10 +21,7 @@ export async function POST(req: NextRequest) {
 
     const formato: FormatoId =
       body.formato && body.formato in FORMATOS ? (body.formato as FormatoId) : "automatico";
-    const estiloVideo: EstiloVideoId =
-      body.estiloVideo && body.estiloVideo in ESTILOS_VIDEO
-        ? (body.estiloVideo as EstiloVideoId)
-        : "estudio";
+    const estiloVideo: EstiloVideoId = normalizarEstiloVideo(body.estiloVideo);
     const wantStream =
       req.nextUrl.searchParams.get("stream") === "1" ||
       (req.headers.get("accept") || "").includes("text/event-stream");

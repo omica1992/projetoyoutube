@@ -2,7 +2,8 @@
 
 Este documento consolida o que estava nas skills
 `claude-3d-animated-shorts` e `shorts-animados-3d` e define como o app
-deve se comportar nos presets `ricksclips60` e `ricksclips90`.
+deve se comportar nos presets RicksClips `ricksclips30`, `ricksclips60` e
+`ricksclips90`.
 
 ## Referência
 
@@ -13,7 +14,7 @@ deve se comportar nos presets `ricksclips60` e `ricksclips90`.
   um cético → evidência inicial favorece o cético → desastre/virada → ciência
   em uma linha com número real + analogia do dia a dia → fecho que volta ao
   gancho.
-- Duração: 45–90 s. Ritmo: 3,3–4,1 palavras/s (alvo 3,8).
+- Duração: 30–90 s. Ritmo alvo: ~2 palavras/s (calibrado ao TTS do Gemini; o canal original fala mais rápido).
 - Visual: cenário 3D rico, vários objetos e figurantes, câmera sempre em
   movimento, legenda uma palavra por vez, branca com contorno escuro.
 
@@ -21,12 +22,13 @@ deve se comportar nos presets `ricksclips60` e `ricksclips90`.
 
 | Preset | Duração | Palavras/s | Planos | Uso |
 |---|---|---|---|---|
-| `estudio` | 30 s | 3,0 | 8–10 | formato antigo, rápido |
-| `ricksclips60` | 60 s | 3,8 | 15–20 | shorts de história/curiosidade |
-| `ricksclips90` | 90 s | 3,8 | 20–28 | versão longa, vários cenários |
+| `ricksclips30` | 30 s | 2,0 | 10–14 | short rápido, mesma qualidade |
+| `ricksclips60` | 60 s | 2,0 | 15–20 | shorts de história/curiosidade |
+| `ricksclips90` | 90 s | 2,0 | 20–28 | versão longa, vários cenários |
 
-O preset define a duração e o ritmo; o formato (`real`, `historia`,
-`curiosidade`…) define os beats narrativos. Os dois se combinam.
+O preset define só a duração; todos usam o mesmo padrão visual, o mesmo ritmo
+e as mesmas regras de cenário rico, multidão e legenda palavra por palavra. O
+formato (`real`, `historia`, `curiosidade`…) define os beats narrativos.
 
 ## O que o gerador precisa exigir
 

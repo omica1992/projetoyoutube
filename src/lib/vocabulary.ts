@@ -44,20 +44,23 @@ export type FormatoId = keyof typeof FORMATOS;
  * ambição visual). O RicksClips é o alvo de 60–90 s com mundo 3D rico.
  */
 export const ESTILOS_VIDEO = {
-  estudio: {
-    nome: "Estúdio 30s",
-    descricao: "Formato atual: 8 frases, ~3 palavras/s, um bloco de 30 s.",
+  ricksclips30: {
+    nome: "RicksClips 30s",
+    descricao:
+      "História visual de 30 s, 10–14 planos, cenário 3D rico, elenco 3D, multidão e legenda palavra por palavra.",
     duracao: 30,
-    palavrasPorSegundo: 3,
-    planosMin: 8,
-    planosMax: 10,
-    estrutura: "gancho → contexto → virada → fecho",
+    palavrasPorSegundo: 2,
+    planosMin: 10,
+    planosMax: 14,
+    estrutura:
+      "gancho em ação (0–6 s) → contexto → deboche → virada → ciência com analogia → fecho que volta ao gancho",
   },
   ricksclips60: {
     nome: "RicksClips 60s",
-    descricao: "História visual de 60 s, 15–20 planos, cenário 3D rico, multidão e legenda palavra por palavra.",
+    descricao:
+      "História visual de 60 s, 15–20 planos, cenário 3D rico, multidão e legenda palavra por palavra.",
     duracao: 60,
-    palavrasPorSegundo: 3.8,
+    palavrasPorSegundo: 2,
     planosMin: 15,
     planosMax: 20,
     estrutura:
@@ -65,9 +68,10 @@ export const ESTILOS_VIDEO = {
   },
   ricksclips90: {
     nome: "RicksClips 90s",
-    descricao: "Versão longa: 90 s, 20–28 planos, vários cenários e figurantes, ritmo de 3,8 palavras/s.",
+    descricao:
+      "Versão longa: 90 s, 20–28 planos, vários cenários e figurantes, mesma qualidade visual dos demais.",
     duracao: 90,
-    palavrasPorSegundo: 3.8,
+    palavrasPorSegundo: 2,
     planosMin: 20,
     planosMax: 28,
     estrutura:
@@ -76,6 +80,16 @@ export const ESTILOS_VIDEO = {
 } as const;
 
 export type EstiloVideoId = keyof typeof ESTILOS_VIDEO;
+
+/**
+ * Converte presets antigos (incluindo o extinto "estudio") para o padrão
+ * RicksClips. Projetos salvos antes da mudança continuam abrindo.
+ */
+export function normalizarEstiloVideo(valor?: string | null): EstiloVideoId {
+  if (valor === "estudio") return "ricksclips30";
+  if (valor && valor in ESTILOS_VIDEO) return valor as EstiloVideoId;
+  return "ricksclips60";
+}
 
 export interface IdeaItem {
   titulo: string;

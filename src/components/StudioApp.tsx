@@ -17,6 +17,7 @@ import {
 import {
   ESTILOS_VIDEO,
   EstiloVideoId,
+  normalizarEstiloVideo,
   FormatoId,
   GeminiVoiceId,
   ProjectData,
@@ -153,8 +154,8 @@ export default function StudioApp() {
   const [pedido, setPedido] = useState("");
   const [cenarioCustom, setCenarioCustom] = useState("");
   const [formato, setFormato] = useState<FormatoId>("automatico");
-  const [duracaoAlvo, setDuracaoAlvo] = useState(30);
-  const [estiloVideo, setEstiloVideo] = useState<EstiloVideoId>("estudio");
+  const [duracaoAlvo, setDuracaoAlvo] = useState(60);
+  const [estiloVideo, setEstiloVideo] = useState<EstiloVideoId>("ricksclips60");
   const [roteiro, setRoteiro] = useState<ScriptData | null>(null);
   const [storyboard, setStoryboard] = useState<Storyboard | null>(null);
   const [tempos, setTempos] = useState<TimingsData | null>(null);
@@ -432,7 +433,7 @@ export default function StudioApp() {
 
   function handleEstiloVideoChange(next: EstiloVideoId) {
     setEstiloVideo(next);
-    if (next !== "estudio") setDuracaoAlvo(ESTILOS_VIDEO[next].duracao);
+    setDuracaoAlvo(ESTILOS_VIDEO[next].duracao);
   }
 
   function handleOpenProject(p: ProjectData) {
@@ -441,11 +442,10 @@ export default function StudioApp() {
     setCenarioCustom(p.cenarioCustom || p.storyboard?.cenarioCustom || "");
     if (p.formato) setFormato(p.formato);
     const estiloSalvo = p.estado?.estiloVideo || p.roteiro?.estiloVideo;
-    if (estiloSalvo && estiloSalvo in ESTILOS_VIDEO) {
-      setEstiloVideo(estiloSalvo as EstiloVideoId);
-      if (estiloSalvo !== "estudio") {
-        setDuracaoAlvo(ESTILOS_VIDEO[estiloSalvo as EstiloVideoId].duracao);
-      }
+    if (estiloSalvo) {
+      const estilo = normalizarEstiloVideo(estiloSalvo);
+      setEstiloVideo(estilo);
+      setDuracaoAlvo(ESTILOS_VIDEO[estilo].duracao);
     }
     setRoteiro(p.roteiro);
     setStoryboard(p.storyboard);

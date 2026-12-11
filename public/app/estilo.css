@@ -574,7 +574,6 @@ video { width: 100%; max-width: 340px; border-radius: 14px; display: block; back
   #compositor .linha { flex-direction: column; align-items: stretch; gap: 10px }
   #compositor .opcoes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100% }
   #compositor .opcoes label { flex-direction: column; align-items: stretch; gap: 4px; width: 100%; min-width: 0 }
-  #compositor .opcoes label:last-child { grid-column: 1 / -1 }
   #compositor .opcoes select { width: 100%; max-width: none; min-width: 0 }
   #compositor .botoes { margin-left: 0; width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; flex-wrap: initial }
   #compositor .botoes .btn { width: 100%; min-width: 0; padding: 10px 10px; font-size: 12.5px; white-space: normal; text-align: center }

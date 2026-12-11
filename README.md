@@ -4,17 +4,19 @@ Estúdio web completo para criação de vídeos verticais animados (**1080×1920
 
 ## Fluxo do Estúdio
 1. **Ideia**: descreva o tema ou gere 10 ideias com IA.
-2. **Roteiro**: edite título e frases com contagem de palavras e duração estimada (~3 palavras/s).
+2. **Roteiro**: edite título e frases com contagem de palavras e duração estimada (~2 palavras/s).
 3. **Storyboard**: ajuste cenário, clima, estilo visual, elenco 3D, planos de câmera, ações, expressões e iluminação.
 4. **Vídeo**: sintetize a narração e exporte o MP4 `1080×1920` (30 fps) com o motor de cena 3D.
 
 ## Estilos de produção
 
-Na etapa Ideia, o seletor **Estilo** define duração, ritmo e quantidade de planos:
+Todo vídeo usa o mesmo padrão RicksClips: cenário 3D rico, elenco 3D, multidão,
+legenda palavra por palavra e ritmo de ~2 palavras/s. O seletor **Estilo** define
+apenas a duração:
 
-- **Estúdio 30s**: formato rápido, ~3 palavras/s.
-- **RicksClips 60s**: 60 s, 15–20 planos, 3,8 palavras/s, cenário rico e multidão.
-- **RicksClips 90s**: 90 s, 20–28 planos, versão longa.
+- **RicksClips 30s**: 30 s, 10–14 planos.
+- **RicksClips 60s**: 60 s, 15–20 planos.
+- **RicksClips 90s**: 90 s, 20–28 planos.
 
 O guia completo (fórmula de história, visual, QA e o que ainda falta) está em
 [`docs/ESTILO-RICKSCLIPS.md`](docs/ESTILO-RICKSCLIPS.md).
