@@ -579,6 +579,42 @@ video { width: 100%; max-width: 340px; border-radius: 14px; display: block; back
   #compositor .botoes .btn { width: 100%; min-width: 0; padding: 10px 10px; font-size: 12.5px; white-space: normal; text-align: center }
   #compositor .botoes .btn.primario { grid-column: 1 / -1 }
 
+  /* Home inteira em uma tela: sem scroll no celular */
+  html:has(.cartoon-page.inicio), body:has(.cartoon-page.inicio) { height: 100dvh; overflow: hidden }
+  .cartoon-page.inicio { height: 100dvh; min-height: 0; overflow: hidden }
+  .cartoon-page.inicio main { flex: 1; min-height: 0; display: flex; flex-direction: column }
+  .cartoon-page.inicio #conversa { flex: 1; min-height: 0; overflow: hidden; justify-content: center; padding: 6px 12px 4px }
+  .cartoon-page.inicio #compositor { flex: none; padding: 8px 12px 10px }
+  .cartoon-page.inicio .boasvindas { padding: 0 2px }
+  .cartoon-page.inicio .logo-hero { font-size: 34px; margin-bottom: 8px }
+  .cartoon-page.inicio .boasvindas h1 { font-size: 21px; line-height: 1.15; max-width: 22ch }
+  .cartoon-page.inicio .boasvindas .lead { font-size: 12.5px; margin-top: 6px; line-height: 1.35; max-width: 42ch }
+  .cartoon-page.inicio .sugestoes { margin-top: 10px; gap: 6px; flex-direction: column; align-items: stretch }
+  .cartoon-page.inicio .sugestoes button {
+    font-size: 12px; padding: 7px 12px; line-height: 1.3; border-radius: 12px; text-align: left;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .cartoon-page.inicio .sugestoes button:last-child {
+    display: block; text-align: center; border-style: dashed; padding: 5px; font-size: 11px;
+    -webkit-line-clamp: initial; color: var(--mut);
+  }
+  .cartoon-page.inicio #compositor textarea { height: 44px; padding: 2px 6px 4px; font-size: 13.5px }
+  .cartoon-page.inicio .linha-cenario input { padding: 6px 9px; font-size: 12.5px }
+  .cartoon-page.inicio #compositor .opcoes label { font-size: 10px }
+  .cartoon-page.inicio #compositor .opcoes select { font-size: 12px; padding: 5px 10px }
+  .cartoon-page.inicio #compositor .botoes .btn { padding: 8px 10px; font-size: 12px }
+  .cartoon-page.inicio #compositor .linha > p { display: none }
+
+  /* Telas baixas (ex.: 360×740): aperta mais para o compositor não cortar */
+  @media (max-height: 780px) {
+    .cartoon-page.inicio .boasvindas .lead { display: none }
+    .cartoon-page.inicio .logo-hero { font-size: 28px; margin-bottom: 4px }
+    .cartoon-page.inicio .boasvindas h1 { font-size: 19px }
+    .cartoon-page.inicio .sugestoes { margin-top: 6px; gap: 5px }
+    .cartoon-page.inicio #compositor { padding-top: 6px; padding-bottom: 6px }
+    .cartoon-page.inicio #compositor textarea { height: 40px }
+  }
+
   .ideias { grid-template-columns: 1fr }
   .planos { grid-template-columns: 1fr }
   .video-linha { flex-direction: column; gap: 14px }

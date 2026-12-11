@@ -139,6 +139,12 @@ function sortearExemplos(quantos = 4): Array<[string, string]> {
   return copia.slice(0, quantos);
 }
 
+/** No celular cabem 3 sugestões sem empurrar o compositor para fora da tela. */
+function quantosExemplos(): number {
+  if (typeof window === "undefined") return 4;
+  return window.innerWidth < 860 ? 3 : 4;
+}
+
 function Logo({ hero = false }: { hero?: boolean }) {
   return (
     <span className={`logo${hero ? " logo-hero" : ""}`}>
@@ -197,7 +203,7 @@ export default function CartoonStudio() {
   const videoRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    setExemplos(sortearExemplos());
+    setExemplos(sortearExemplos(quantosExemplos()));
   }, []);
 
   useEffect(() => {
@@ -652,7 +658,7 @@ export default function CartoonStudio() {
 
   return (
     <div
-      className="cartoon-page"
+      className={`cartoon-page${!roteiro ? " inicio" : ""}`}
       style={{
         background: "var(--bg)",
         color: "var(--ink)",
@@ -836,7 +842,7 @@ export default function CartoonStudio() {
                     ))}
                     <button
                       type="button"
-                      onClick={() => setExemplos(sortearExemplos())}
+                      onClick={() => setExemplos(sortearExemplos(quantosExemplos()))}
                       style={{ opacity: 0.65 }}
                       title="Sortear outras sugestões"
                     >
