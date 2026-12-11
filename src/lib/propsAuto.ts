@@ -76,6 +76,15 @@ export async function anexarPropsReais(
   }
 
   if (novos.length) {
+    // Um modelo procedural com o mesmo nome do objeto real vira duplicata
+    // (ex.: trator de caixas vermelhas + trator GLB). O GLB ganha.
+    if (Array.isArray(storyboard.modelosCustom)) {
+      const nomes = novos.map((p) => p.nome.toLowerCase());
+      storyboard.modelosCustom = storyboard.modelosCustom.filter((m) => {
+        const n = (m.nome || "").toLowerCase();
+        return !nomes.some((x) => n.includes(x) || x.includes(n));
+      });
+    }
     // mantém no máximo 4 props no total para o render não pesar
     storyboard.props = [...atuais, ...novos].slice(0, 4);
   }

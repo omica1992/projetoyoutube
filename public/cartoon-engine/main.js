@@ -1,5 +1,6 @@
 import * as THREE from './lib/three.module.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
+import { makeStickRig } from './stickrig.js';
 import * as T from './toon.js';
 import * as P from './paint.js';
 import { SHOTS, TOTAL, shotAt, camAt, dofAt, lightFor, actorsAt, worldAt, fxAt, CENARIO, ELEMENTOS, overlayAt, SB, LUGARES } from './cena.js';
@@ -17,8 +18,7 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = LEVE ? THREE.PCFSha
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NoToneMapping;
 
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(40, W / H, 0.08, 1500);
+const scene = new THREE.Scene();const camera = new THREE.PerspectiveCamera(40, W / H, 0.08, 1500);
 const rx = (a) => a * Math.PI / 180;
 
 // ---------- materials ----------
@@ -163,10 +163,23 @@ if (PROPS.length) {
       obj.updateMatrixWorld(true);
       const b2 = new THREE.Box3().setFromObject(obj);
       const c = b2.getCenter(new THREE.Vector3());
+      const idx = Math.max(0, LUGARES.findIndex((l) => l.id === p.lugar));
       const pos = [...(ONDE_PROP[p.onde] || ONDE_PROP.fundo)];
       // objetos grandes (casa, navio, árvore) vão mais para o fundo para não
       // engolir o ator no quadro vertical
       if (alvo > 4) { pos[2] -= 4 + alvo * 0.35; pos[0] *= 1.25; }
+      // se uma casa/prédio ocupa o fundo, o prop de fundo iria parar dentro
+      // dela; nesse caso ele vai para a frente-direita, livre
+      const construcaoNoFundo = ELEMENTOS.some(
+        (e) =>
+          (e.local || 0) === idx &&
+          ["casa", "predio", "cabana", "palacio", "castelo"].includes(e.tipo) &&
+          String(e.onde || "").startsWith("fundo")
+      );
+      if (construcaoNoFundo && String(p.onde || "").startsWith("fundo")) {
+        pos[0] = 2.1;
+        pos[2] = -3.9;
+      }
       obj.position.set(pos[0] - c.x + (Number(p.dx) || 0), -b2.min.y + (pos[1] || 0), pos[2] - c.z + (Number(p.dz) || 0));
       obj.traverse((m) => {
         if (!m.isMesh) return;
@@ -182,7 +195,6 @@ if (PROPS.length) {
           }
         }
       });
-      const idx = Math.max(0, LUGARES.findIndex((l) => l.id === p.lugar));
       const set = SETS[idx] || SETS[0];
       (set && set.grupo ? set.grupo : scene).add(obj);
       PROPS_OBJS.push({ nome: p.nome || p.glbUrl, obj });
@@ -201,6 +213,141 @@ window.propDebug = () => PROPS_OBJS.map(({ nome, obj }) => {
   v.project(camera);
   return { nome, ndc: [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)], pos: [+obj.position.x.toFixed(2), +obj.position.y.toFixed(2), +obj.position.z.toFixed(2)] };
 });
+
+// ---------- elenco 3D (stickrig) ----------
+// O motor cartoon desenhava os atores como cards 2D. Aqui eles viram rigs 3D
+// de verdade (Xbot + cabeça branca), mantendo cenário, props e legendas.
+const SR = await makeStickRig(scene, './assets/rigs/Xbot.glb');
+SR.setInkRes(W, H);
+const BASE_RIG = { headCol: '#fbf7ef', headR: 0.34, bodyW: 0.82, headInk: 0, headInkClean: false, headBasic: true, capBack: true, inkPx: 0, headLift: 0.78, headFwd: 0.55, flatHead: true, bodyInk: 0, headShape: 'rround', roundBottom: true, limbK: 0.6, head: 'ball', face: () => {}, rick: true, shoe: '#111', sole: '#111', armCol: '#3a2418', legCol: '#2b2230', shoeCol: '#3a2b26', flatCloth: true, noodle: false, mitten: true };
+
+// O stickrig já traz guarda-roupa (terno, jaleco, avental, chapéus, óculos,
+// barba) e 7 clipes Mixamo. Mapeamos a ficha do storyboard para esse acervo
+// em vez de inventar um boneco novo.
+const HAT_3D = { bone: 'cap', chapeu: 'cap', cap: 'cap', boina: 'beret', bere: 'beret', panela: 'nonla', capacete: 'cap', cartola: 'cap', m1: 'm1', pith: 'pith', boonie: 'boonie', nonla: 'nonla', cap79: 'cap79' };
+function opcoesAtor(f) {
+  const detalhes = [];
+  if (f.terno) detalhes.push('tie', 'vestBtn', 'hanky');
+  else if (f.jaleco) detalhes.push('buttons', 'collar', 'pocket');
+  else if (f.avental) detalhes.push('buttons', 'pocket');
+  else if (f.vestido) detalhes.push('sash');
+  else detalhes.push('buttons');
+  const hat = f.chapeu && f.chapeu !== 'nenhum' ? HAT_3D[f.chapeu] || 'cap' : undefined;
+  return {
+    ...BASE_RIG,
+    jacket: f.camisa || '#3b82f6',
+    jacket2: f.calca || '#1e293b',
+    shoe: f.sapato || '#111',
+    sole: f.sapato || '#111',
+    hat,
+    hatCol: f.corChapeu || '#222',
+    glasses: !!f.oculos,
+    beard: f.barba ? '#2a1d14' : undefined,
+    moust: !!f.bigode,
+    details: detalhes,
+    style: 'tunic',
+    civil: true,
+    bodyW: f.corpo === 'crianca' ? 0.72 : 0.82,
+  };
+}
+
+const RIGS = {};
+window.RIGS = RIGS;
+for (const a of SB.elenco || []) {
+  const rig = SR.build(opcoesAtor(a.ficha || {}), new THREE.Vector3(0, -50, 0), 0);
+  rig.root.visible = false;
+  rig.root.traverse((m) => { if (m.isMesh || m.isSkinnedMesh) { m.castShadow = true; m.receiveShadow = false; } });
+  rig.crianca = a.ficha?.corpo === 'crianca';
+  RIGS[a.id] = rig;
+}
+
+// ---------- rostos (biblioteca do motor do trem) ----------
+const WH = SR.WH, INK = SR.INK, EX = 82, LW = 26;
+const dots = (g, px = 0, py = 0, r = 1) => { g.fillStyle = INK; for (const sd of [-1, 1]) { g.beginPath(); g.ellipse(sd * EX + px * 20, py * 20, 24 * r, 30 * r, 0, 0, 7); g.fill(); } };
+const ringEyes = (g, pr = 22) => { for (const sd of [-1, 1]) { g.fillStyle = WH; g.strokeStyle = INK; g.lineWidth = 20; g.beginPath(); g.ellipse(sd * EX, -6, 68, 82, 0, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#17141a'; g.beginPath(); g.arc(sd * EX, 0, pr, 0, 7); g.fill(); } };
+const brows = (g, tilt = 0, y = -112, lw = 40) => { lw *= 0.85; g.strokeStyle = INK; g.lineWidth = lw; g.lineCap = 'round'; for (const sd of [-1, 1]) { g.beginPath(); g.moveTo(sd * 125, y + tilt * 34); g.quadraticCurveTo(sd * 200, y - 16 - tilt * 2, sd * 275, y - tilt * 34); g.stroke(); } };
+const mSmile = (g, w = 70, y = 205, d = 0.5) => { g.strokeStyle = INK; g.lineWidth = LW; g.beginPath(); g.moveTo(-w, y); g.quadraticCurveTo(0, y + w * d * 2, w, y); g.stroke(); };
+const mFlat = (g, w = 55, y = 215) => { g.strokeStyle = INK; g.lineWidth = LW; g.beginPath(); g.moveTo(-w, y); g.quadraticCurveTo(0, y - 8, w, y); g.stroke(); };
+const mFrownS = g => { g.strokeStyle = INK; g.lineWidth = 15; g.beginPath(); g.moveTo(-22, 100); g.quadraticCurveTo(2, 84, 26, 102); g.stroke(); };
+const mFrown = (g, w = 60, y = 225) => { g.strokeStyle = INK; g.lineWidth = LW; g.beginPath(); g.moveTo(-w, y); g.quadraticCurveTo(0, y - 45, w, y); g.stroke(); };
+const mOpen = (g, w = 80, h = 95, y = 185, tongue = true) => { w *= 0.75; h *= 0.8; g.fillStyle = '#5c1212'; g.strokeStyle = INK; g.lineWidth = 14; g.beginPath(); g.moveTo(-w, y - 10); g.quadraticCurveTo(0, y - 24, w, y - 10); g.quadraticCurveTo(w * 0.8, y + h, 0, y + h); g.quadraticCurveTo(-w * 0.8, y + h, -w, y - 10); g.fill(); g.stroke(); if (tongue) { g.save(); g.clip(); g.fillStyle = '#ef3b3b'; g.beginPath(); g.ellipse(0, y + h, w * 0.55, h * 0.45, 0, 0, 7); g.fill(); g.restore(); } };
+const mO = (g, r = 30, y = 225) => { g.strokeStyle = INK; g.lineWidth = 24; g.beginPath(); g.ellipse(0, y, r, r * 1.2, 0, 0, 7); g.stroke(); };
+const mWavy = (g, y = 225) => { g.strokeStyle = INK; g.lineWidth = 24; g.beginPath(); for (let i = 0; i <= 6; i++) g.lineTo(-72 + i * 24, y + (i % 2 ? -13 : 13)); g.stroke(); };
+const happyEyes = g => { g.strokeStyle = INK; g.lineWidth = 30; for (const sd of [-1, 1]) { g.beginPath(); g.moveTo(sd * EX - 55, 12); g.quadraticCurveTo(sd * EX, -58, sd * EX + 55, 12); g.stroke(); } };
+const lidEyes = g => { for (const sd of [-1, 1]) { g.save(); g.beginPath(); g.rect(sd * EX - 60, -78, 120, 120); g.clip(); g.fillStyle = INK; g.beginPath(); g.ellipse(sd * EX + 3, -70, 27, 32, 0, 0, 7); g.fill(); g.restore(); g.strokeStyle = INK; g.lineWidth = 14; g.beginPath(); g.moveTo(sd * EX - 36, -78); g.quadraticCurveTo(sd * EX, -84, sd * EX + 38, -76); g.stroke(); } };
+const sweat = g => { g.fillStyle = '#6cc3ff'; g.strokeStyle = INK; g.lineWidth = 8; g.beginPath(); g.moveTo(330, -200); g.quadraticCurveTo(372, -110, 330, -95); g.quadraticCurveTo(288, -110, 330, -200); g.fill(); g.stroke(); };
+const FACES = {
+  calm: g => { lidEyes(g); mFrownS(g); },
+  talk: g => { dots(g); brows(g, 0.05); mOpen(g, 52, 62, 195, false); },
+  wide: g => { ringEyes(g, 20); brows(g, -0.5, -150, 34); mO(g, 26, 235); },
+  shout: g => { dots(g, 0, 0, 0.85); brows(g, 0.7, -108); mOpen(g, 95, 115, 175); },
+  listen: g => { lidEyes(g); brows(g, 0.5, -84); mFlat(g, 34); },
+  serious: g => { lidEyes(g); brows(g, 0.45, -88); mFlat(g, 50); },
+  laugh: g => { happyEyes(g); brows(g, -0.25, -120, 34); mOpen(g, 90, 105, 165); },
+  smug: g => { lidEyes(g); brows(g, 0.2, -86); g.strokeStyle = INK; g.lineWidth = LW; g.beginPath(); g.moveTo(-55, 205); g.quadraticCurveTo(10, 240, 75, 180); g.stroke(); },
+  flat: g => { dots(g, 0, 0.2, 0.9); brows(g, -0.15); mFlat(g, 40); },
+  pale: g => { ringEyes(g, 18); brows(g, -0.55, -152, 32); mWavy(g); sweat(g); },
+  squint: g => { g.strokeStyle = INK; g.lineWidth = 30; for (const sd of [-1, 1]) { g.beginPath(); g.moveTo(sd * EX - 55, 6); g.lineTo(sd * EX + 55, 0); g.stroke(); } brows(g, 0.4, -70); mFrown(g); },
+  grin: g => { dots(g); brows(g, -0.2, -125); mSmile(g, 85, 190, 0.6); },
+  sad: g => { lidEyes(g); brows(g, 0.7, -80); mFrown(g, 55, 225); },
+};
+const FACE_MAP = { neutro: 'calm', serio: 'serious', sorrindo: 'grin', feliz: 'grin', rindo: 'laugh', bravo: 'shout', triste: 'sad', assustado: 'pale', surpreso: 'wide', pensativo: 'listen', orgulhoso: 'smug', nervoso: 'pale', debochado: 'smug', teimoso: 'serious', desconfiado: 'squint', dormindo: 'flat', aliviado: 'calm', tonto: 'pale' };
+function rosto(expr, boca) {
+  const e = String(expr || 'neutro');
+  const nome = boca ? (e === 'bravo' || e === 'gritar' ? 'shout' : 'talk') : FACE_MAP[e] || 'calm';
+  return FACES[nome];
+}
+
+const atores3D = (lista, camera, f, S) => {
+  const ids = ((S.quem && S.quem.length ? S.quem : (SB.elenco || []).map((a) => a.id)) || []).filter((id) => RIGS[id]);
+  const principais = lista.filter((a) => !a.peq && (a.order || 2) < 5);
+  principais.forEach((a, i) => {
+    const id = ids[i]; const rig = RIGS[id]; if (!rig) return;
+    const { root } = rig;
+    root.visible = true;
+    if (root.parent !== SET.grupo) SET.grupo.add(root);
+    root.position.set(a.x, a.y || 0, a.z);
+    root.scale.setScalar((a.s || 1) * 1.12 * (rig.crianca ? 0.82 : 1));
+    root.rotation.set(0, Math.atan2(camera.position.x - a.x, camera.position.z - a.z), 0);
+    root.rotation.z = a.roll || 0;
+    let o = null; try { o = JSON.parse(a.key)[1]; } catch {}
+    const q = new THREE.Quaternion(); root.getWorldQuaternion(q);
+    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
+    const clip = o && o.andar > 1.6 ? 'run' : o && (o.andar || o.entrar || o.sair) ? 'walk' : o && o.expr === 'triste' ? 'sad_pose' : 'idle';
+    SR.clipAt(rig, clip, f / 30 + ((a.seed || 0) % 7) * 0.37);
+    if (clip === 'idle') {
+      SR.rotWorld(rig.bone('LeftArm'), fwd, 0.5);
+      SR.rotWorld(rig.bone('RightArm'), fwd, -0.5);
+      SR.rotWorld(rig.bone('LeftForeArm'), fwd, -0.3);
+      SR.rotWorld(rig.bone('RightForeArm'), fwd, 0.3);
+      const braco = (lado, tipo) => {
+        if (!tipo || tipo === 'hang') return;
+        const arm = rig.bone(lado + 'Arm'), fore = rig.bone(lado + 'ForeArm');
+        const s = lado === 'Left' ? 1 : -1;
+        if (tipo === 'up') { SR.rotWorld(arm, fwd, s * -1.9); SR.rotWorld(fore, fwd, s * -0.2); }
+        else if (tipo === 'show' || tipo === 'point') { SR.rotWorld(arm, right, s * -1.15); SR.rotWorld(fore, right, s * -0.2); }
+        else if (tipo === 'hold') { SR.rotWorld(arm, right, s * -0.65); SR.rotWorld(fore, right, s * -0.35); }
+        else if (tipo === 'hip') { SR.rotWorld(arm, fwd, s * 1.05); SR.rotWorld(fore, fwd, s * -0.85); }
+        else if (tipo === 'cross') { SR.rotWorld(arm, fwd, s * 0.15); SR.rotWorld(fore, right, s * -1.55); }
+        else if (tipo === 'run') { SR.rotWorld(arm, right, s * -0.8); }
+      };
+      braco('Left', o && o.L);
+      braco('Right', o && o.R);
+    }
+    SR.updateLimbs(rig);
+    const chave = `${o && o.boca ? 'fala|' : ''}${(o && o.expr) || 'neutro'}`;
+    if (rig._rosto !== chave) {
+      rig._rosto = chave;
+      const tex = SR.faceTex(rosto((o && o.expr) || 'neutro', !!(o && o.boca)));
+      rig.faceMesh.material.map = tex;
+      rig.faceMesh.material.needsUpdate = true;
+    }
+  });
+  const ativos = new Set(ids.slice(0, principais.length));
+  for (const id in RIGS) if (!ativos.has(id)) RIGS[id].root.visible = false;
+};
 
 // ---------- cards ----------
 const CW = 1200, CH = 2000, CM = 2.25; // canvas px, card height in metres (design 600x1000 -> 2.25 m)
@@ -329,6 +476,7 @@ function drawActors(list, cam) {
   [...cards, ...cardsP].forEach((c) => { c.mesh.visible = c.blob.visible = false; });
   let ig = 0, ip = 0;
   list.forEach((a, i) => {
+    if (!a.peq && (a.order || 2) < 5) return; // ator agora é rig 3D
     const c = a.peq ? getCardP(ip++) : getCard(ig++);
     c.draw(a.key, a.draw);
     c.mesh.visible = true; c.mesh.position.set(a.x, a.y, a.z);
@@ -405,7 +553,9 @@ window.renderFrame = (f) => {
   camera.position.set(...C.pos); camera.up.set(0, 1, 0); camera.lookAt(...C.look); camera.rotateZ(rx(C.roll || 0));
   camera.fov = C.fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   placeSun(L, new THREE.Vector3(...(C.shadowAt || C.look)));
-  drawActors([...actorsAt(f, T), ...fxAt(f, T)], camera);
+  const atores = actorsAt(f, T);
+  drawActors([...atores, ...fxAt(f, T)], camera);
+  atores3D(atores, camera, f, S);
   sky.position.copy(camera.position);
   for (const c of clouds) c.quaternion.copy(camera.quaternion);
   // pass A: colour
