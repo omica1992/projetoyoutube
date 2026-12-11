@@ -180,7 +180,7 @@ function build(o, pos = new THREE.Vector3(), ry = 0) {
     { const j = mesh(new THREE.SphereGeometry(0.014, 8, 6), black); j.position.copy(P(sd + 'Leg')); B(sd + 'Leg').attach(j); }
     // sneaker: coloured upper + contrasting sole, pointing from the ankle to the toe
     const f0 = P(sd + 'Foot'), f1 = P(sd + 'ToeBase'); const shoe = new THREE.Group(); const dir = f1.clone().sub(f0); dir.y = 0; const len = dir.length() + 0.09;
-    if (RK) { const sh = mesh(new THREE.SphereGeometry(0.082, 14, 10), shoeM); if (o.shoeCol) ink(sh, 0.012); sh.scale.set(0.85, 0.62, len / 0.11); sh.position.set(0, 0.030, 0.02); shoe.add(sh); shoe.position.set(f0.x + dir.x * 0.35, f0.y - 0.01, f0.z + dir.z * 0.35); shoe.rotation.y = Math.atan2(dir.x, dir.z); B(sd + 'Foot').attach(shoe); const ank = new THREE.Object3D(); ank.position.set(0, 0.05, -0.01); shoe.add(ank); dyn.push({ side: sd, kind: 'shin', r: 0.036 * LK, from: B(sd + 'Leg'), to: B(sd + 'Foot') }); continue; }
+    if (RK) { const sh = mesh(new THREE.SphereGeometry(0.07, 14, 10), shoeM); if (o.shoeCol) ink(sh, 0.012); sh.scale.set(0.85, 0.62, Math.min(1.35, len / 0.11)); sh.position.set(0, 0.030, 0.02); shoe.add(sh); shoe.position.set(f0.x + dir.x * 0.35, f0.y - 0.01, f0.z + dir.z * 0.35); shoe.rotation.y = Math.atan2(dir.x, dir.z); B(sd + 'Foot').attach(shoe); const ank = new THREE.Object3D(); ank.position.set(0, 0.05, -0.01); shoe.add(ank); dyn.push({ side: sd, kind: 'shin', r: 0.036 * LK, from: B(sd + 'Leg'), to: B(sd + 'Foot') }); continue; }
     const up = mesh(new THREE.SphereGeometry(0.06, 16, 10), toon(o.shoe, { rim: 0.6 }), { ink: 0.004 }); up.scale.set(0.85, 0.75, len / 0.12); up.position.set(0, 0.035, 0);
     if (o.boot === 'sandal') { up.scale.set(0.8, 0.12, len / 0.12); up.position.y = 0.012; for (const zz of [0.03, -0.02]) { const st = mesh(new THREE.TorusGeometry(0.035, 0.006, 6, 12, Math.PI), toon('#2a2622', { rim: 0.4 })); st.position.set(0, 0.012, zz); shoe.add(st); } }
     if (o.boot === 'boot') { const sh = mesh(new THREE.CylinderGeometry(0.03, 0.034, 0.13, 10), toon(o.shoe, { rim: 0.6 }), { ink: 0.004 }); sh.position.set(0, 0.09, -0.03); shoe.add(sh); }
@@ -197,7 +197,11 @@ function build(o, pos = new THREE.Vector3(), ry = 0) {
     tunic: [[0, -0.1], [0.14, -0.1], [0.152, -0.04], [0.152, 0.2], [0.148, 0.36], [0.115, 0.46], [0.06, 0.5], [0, 0.505]],
     bean: (o.roundBottom ? [[0, -0.36], [0.13, -0.35], [0.24, -0.31], [0.31, -0.24], [0.34, -0.14], [0.34, 0.04], [0.32, 0.18], [0.285, 0.31], [0.23, 0.42], [0.14, 0.5], [0, 0.522]]   // pear: wider at the bottom (owner 2026-11-10)   // egg/pill bottom like the RicksClips cast (owner 2026-11-10)
       : [[0, -0.12], [0.19, -0.115], [0.28, -0.06], [0.31, 0.08], [0.31, 0.26], [0.29, 0.4], [0.22, 0.48], [0.09, 0.515], [0, 0.52]]).map(([r, y]) => [r * BWK, y]),
-    puffer: [[0, -0.06], [0.16, -0.06], [0.185, 0.0], [0.19, 0.1], [0.185, 0.2], [0.19, 0.3], [0.17, 0.4], [0.12, 0.47], [0.07, 0.505], [0, 0.51]] }[RK ? 'bean' : o.style];
+    // silhuetas: masculino (ombro largo, quadril estreito), feminino (quadril largo, cintura marcada)
+    beanM: [[0, -0.34], [0.12, -0.33], [0.22, -0.29], [0.28, -0.22], [0.30, -0.10], [0.31, 0.06], [0.33, 0.20], [0.32, 0.32], [0.24, 0.43], [0.14, 0.50], [0, 0.522]].map(([r, y]) => [r * BWK, y]),
+    beanF: [[0, -0.34], [0.13, -0.33], [0.24, -0.29], [0.31, -0.22], [0.33, -0.08], [0.30, 0.04], [0.26, 0.16], [0.25, 0.30], [0.21, 0.42], [0.13, 0.50], [0, 0.522]].map(([r, y]) => [r * BWK, y]),
+    beanK: [[0, -0.30], [0.12, -0.29], [0.21, -0.25], [0.27, -0.19], [0.29, -0.08], [0.29, 0.06], [0.28, 0.20], [0.25, 0.31], [0.21, 0.42], [0.13, 0.50], [0, 0.522]].map(([r, y]) => [r * BWK, y]),
+    puffer: [[0, -0.06], [0.16, -0.06], [0.185, 0.0], [0.19, 0.1], [0.185, 0.2], [0.19, 0.3], [0.17, 0.4], [0.12, 0.47], [0.07, 0.505], [0, 0.51]] }[RK ? (o.bodyShape === 'fem' ? 'beanF' : o.bodyShape === 'kid' ? 'beanK' : 'beanM') : o.style];
   const sc = h / 0.5, torso = new THREE.Group(); torso.position.set(hx, hy - 0.02, hz);
   const lg = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y * sc)), RK ? 32 : o.style === 'puffer' ? 14 : 10);
   const lgF = RK ? lg : lg.toNonIndexed(); if (!RK) lgF.computeVertexNormals(); const body = mesh(lgF, jm); if (RK && o.inkPx) body.add(new THREE.Mesh(body.geometry, inkPx(o.inkPx))); else if (o.bodyInk > 0) ink(body, RK ? (o.bodyInk ?? 0.05) : 0.005); if (body.children[0]) body.children[0].geometry = lg; body.scale.z = RK ? 0.75 : 0.8; torso.add(body);
@@ -298,6 +302,41 @@ function build(o, pos = new THREE.Vector3(), ry = 0) {
     const neon = new THREE.Mesh(new THREE.SphereGeometry(r * 1.045, 40, 4, Math.PI / 2 - 0.95, 1.9, Math.PI / 2 - 0.09, 0.1), new THREE.MeshBasicMaterial({ color: new THREE.Color(o.visor).multiplyScalar(3.5), side: THREE.DoubleSide })); head.add(neon); }
   if (o.phones) { const band = mesh(new THREE.TorusGeometry(r * 1.02, 0.016, 8, 28, Math.PI), toon('#f2efe8', { rim: 0.6 }), { ink: 0.004 }); band.position.y = 0.02; head.add(band);
     for (const sd of [-1, 1]) { const cup = mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.05, 20), toon('#e8542c', { rim: 0.6 }), { ink: 0.004 }); cup.rotation.z = Math.PI / 2; cup.position.set(sd * r * 0.98, 0.0, 0); head.add(cup); } }
+  // cabelo: a ficha do storyboard já trazia cor/tipo, mas o rig ignorava.
+  // Peças separadas (topo, nuca, comprimento) para o rosto continuar limpo.
+  if (o.hair && o.hair !== 'nenhum' && o.hair !== 'careca' && o.hair !== 'calvo') {
+    const hm3 = cloth(o.hairCol || '#2c1d14', { ao: 0.8 });
+    // topo: cobre a coroa como cabelo de verdade, com linha na frente
+    const cap = mesh(new THREE.SphereGeometry(r * 1.06, 32, 18, 0, Math.PI * 2, 0, Math.PI * 0.52), hm3, { ink: 0.004 });
+    cap.scale.set(1.03, 0.95, 1.0);
+    cap.position.set(0, r * 0.16, -r * 0.10);
+    head.add(cap);
+    const back = mesh(new THREE.SphereGeometry(r * 0.98, 28, 16, 0, Math.PI * 2, Math.PI * 0.42, Math.PI * 0.45), hm3, { ink: 0.004 });
+    back.scale.set(0.92, 0.80, 0.45);
+    back.position.set(0, r * 0.10, -r * 0.60);
+    head.add(back);
+    if (o.hair === 'longo' || o.hair === 'rabo') {
+      const long = mesh(new THREE.SphereGeometry(r * 0.80, 24, 16), hm3, { ink: 0.004 });
+      long.scale.set(0.80, 1.10, 0.40);
+      long.position.set(0, -r * 0.45, -r * 0.72);
+      head.add(long);
+      for (const sd of [-1, 1]) {
+        const strand = mesh(new THREE.SphereGeometry(r * 0.26, 12, 10), hm3, { ink: 0.004 });
+        strand.scale.set(0.50, 1.05, 0.40);
+        strand.position.set(sd * r * 0.95, -r * 0.28, -r * 0.28);
+        head.add(strand);
+      }
+    }
+    if (o.hair === 'rabo') {
+      const t = mesh(new THREE.CylinderGeometry(r * 0.18, r * 0.12, r * 1.2, 10), hm3, { ink: 0.004 });
+      t.position.set(0, -r * 1.1, -r * 0.55); head.add(t);
+    }
+    if (o.hair === 'afro') { cap.scale.set(1.25, 1.05, 1.2); back.scale.set(1.3, 1.1, 1.0); }
+    if (o.hair === 'franja') {
+      const f = mesh(new THREE.SphereGeometry(r * 0.55, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), hm3, { ink: 0.004 });
+      f.scale.set(1.4, 0.5, 0.6); f.position.set(0, r * 0.46, r * 0.72); head.add(f);
+    }
+  }
   if (o.hat) { const hm2 = RK ? cloth(o.hatCol || '#222', { ao: 0.7 }) : toon(o.hatCol, { rim: 0.7 });
     if (o.hat === 'cap') { const dome = RK ? mesh(shapeHead(new THREE.SphereGeometry(r * 1.05, 40, 20, 0, Math.PI * 2, 0, o.capBack ? 1.22 : 1.12), r * 1.05, o.headShape || 'potato'), hm2, { ink: o.headInk != null ? o.headInk * 0.6 : 0.03 }) : mesh(new THREE.SphereGeometry(r * 1.04, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), hm2, { ink: 0.005 }); if (RK) dome.rotation.x = -0.1; else { dome.position.y = r * 0.12; dome.rotation.x = -0.12; } head.add(dome);   // RK: a shell hugging the skull (no gap)
       const vis = mesh(new THREE.CylinderGeometry(r * 0.8, r * 0.8, 0.014, 24, 1, false, -Math.PI / 2, Math.PI), hm2, { ink: 0.004 }); vis.scale.z = 0.95; vis.position.set(0, r * (RK ? 0.43 : 0.2), r * (RK ? 0.5 : 0.62)); vis.rotation.x = 0.1; if (RK && o.capBack) { vis.position.set(0, r * 0.38, -r * 0.55); vis.rotation.set(-0.1, Math.PI, 0); dome.rotation.set(-0.18, 0, 0.16); } head.add(vis);   // capBack: brim to the back like reference image 1

@@ -11,6 +11,20 @@ const DIR_FILE = path.join(__dirname, "..", "public", "videos", "proptest", "dir
 
 const sb = JSON.parse(fs.readFileSync(SB_FILE, "utf8"));
 
+// identidade: o rig agora usa gênero/cabelo/corpo da ficha
+sb.elenco = (sb.elenco || []).map((a) => ({
+  ...a,
+  ficha: { ...(a.ficha || {}), genero: a.id === "nadia" ? "feminino" : "masculino" },
+}));
+// cenário: o milho e o celeiro que a fala nomeia
+sb.elementos = [
+  ...(sb.elementos || []).filter((e) => e.id === "arv1"),
+  { id: "milho1", tipo: "milho", onde: [1.4, -3.6], escala: 0.6, lugar: "l1" },
+  { id: "milho2", tipo: "milho", onde: [2.9, -3.9], escala: 0.6, lugar: "l1" },
+  { id: "milho3", tipo: "milho", onde: [0.2, -4.1], escala: 0.6, lugar: "l1" },
+  { id: "celeiro1", tipo: "celeiro", onde: [0, -16], escala: 0.45, lugar: "l1" },
+];
+
 // Cada estação é um plano curto preso a um trecho da fala. de/ate em quadros.
 const P = (de, ate, o) => ({ de, ate, lugar: "l1", luz: "dourado", efeito: "nenhum", ...o });
 
@@ -23,11 +37,11 @@ const planos = [
   P(132, 195, { frase: 1, enquadramento: "dois", movimento: "lateral", foco: "nadia", quem: ["aurelio", "nadia"], acao: "rir", acoes: { aurelio: "falar" }, expressoes: { nadia: "rindo", aurelio: "serio" }, mostra: ["trator", "talher"], cameraNota: "os dois de perfil, o trator atrás" }),
   P(195, 273, { frase: 1, enquadramento: "close", movimento: "aproximar", foco: "nadia", quem: ["nadia", "aurelio"], acao: "rir", acoes: { aurelio: "falar" }, expressoes: { nadia: "rindo" }, mostra: ["talher"], cameraNota: "close na risada, ombro do Aurélio no quadro" }),
   // frase 2 — "Pneus afundam no milho; celeiro e caminhão esperam."
-  P(273, 315, { frase: 2, enquadramento: "medio", movimento: "lateral", foco: "aurelio", quem: ["aurelio"], acao: "andar", efeito: "poeira", expressoes: { aurelio: "serio" }, mostra: ["trator", "milho"], cameraNota: "câmera viaja com ele até o trator" }),
-  P(315, 399, { frase: 2, enquadramento: "medio", movimento: "aproximar", foco: "aurelio", quem: ["aurelio"], acao: "parado", efeito: "poeira", expressoes: { aurelio: "serio" }, mostra: ["trator", "pneus"], cameraNota: "chega no trator, pneu afundado em primeiro plano" }),
+  P(273, 300, { frase: 2, enquadramento: "aberto", movimento: "lateral", foco: "aurelio", quem: ["aurelio"], acao: "andar", efeito: "poeira", expressoes: { aurelio: "serio" }, mostra: ["trator", "milho"], cameraNota: "câmera viaja com ele até o trator", camera: { pos: [-1.0, 1.7, 9.0], aim: [-1.0, 1.2, -1.5], fov: 50 } }),
+  P(300, 399, { frase: 2, enquadramento: "medio", movimento: "aproximar", foco: "aurelio", quem: ["aurelio"], acao: "andar", efeito: "poeira", expressoes: { aurelio: "serio" }, mostra: ["trator", "pneus", "milho"], cameraNota: "chega no trator, pneu afundado em primeiro plano", camera: { pos: [0.8, 1.6, 6.2], aim: [0.8, 1.1, -2.0], fov: 40 } }),
   // frase 3 — "Nádia mostra o tablet e chama o guincho."
-  P(399, 447, { frase: 3, enquadramento: "close", movimento: "aproximar", foco: "nadia", quem: ["nadia"], acao: "mostrar", objetos: { nadia: "celular" }, expressoes: { nadia: "proud" }, mostra: ["tablet"], cameraNota: "tablet na altura do rosto" }),
-  P(447, 495, { frase: 3, enquadramento: "close", movimento: "lateral", foco: "nadia", quem: ["nadia"], acao: "mostrar", objetos: { nadia: "celular" }, expressoes: { nadia: "proud" }, mostra: ["tablet", "guincho"], cameraNota: "insert do tablet, o guincho aparece no fundo" }),
+  P(399, 447, { frase: 3, enquadramento: "close", movimento: "aproximar", foco: "nadia", quem: ["nadia"], acao: "mostrar", objetos: { nadia: "tablet" }, expressoes: { nadia: "proud" }, mostra: ["tablet"], cameraNota: "tablet na altura do rosto" }),
+  P(447, 495, { frase: 3, enquadramento: "close", movimento: "lateral", foco: "nadia", quem: ["nadia"], acao: "mostrar", objetos: { nadia: "tablet" }, expressoes: { nadia: "proud" }, mostra: ["tablet", "guincho"], cameraNota: "insert do tablet, o guincho aparece no fundo" }),
   // frase 4 — "Aurélio limpa a colher e bate no parafuso."
   P(495, 543, { frase: 4, enquadramento: "medio", movimento: "lateral", foco: "aurelio", quem: ["aurelio"], acao: "limpar", objetos: { aurelio: "pano" }, expressoes: { aurelio: "pensativo" }, mostra: ["pano", "motor"], cameraNota: "mão com pano no motor, corpo inclinado" }),
   P(543, 591, { frase: 4, enquadramento: "medio", movimento: "aproximar", foco: "aurelio", quem: ["aurelio"], acao: "bater", objetos: { aurelio: "martelo" }, expressoes: { aurelio: "serio" }, mostra: ["martelo", "parafuso"], cameraNota: "martelada no parafuso, trator tremendo" }),
@@ -80,7 +94,7 @@ const direcao = { camera_idea, planos, batidas, picturePlan };
   const res = await fetch(`${BASE}/api/projects/${SLUG}?t=${Date.now()}`, { cache: "no-store" });
   if (!res.ok) throw new Error(`projeto não encontrado: ${res.status}`);
   const { project } = await res.json();
-  const storyboard = { ...project.storyboard, direcao };
+  const storyboard = { ...project.storyboard, elenco: sb.elenco, elementos: sb.elementos, direcao };
   const patch = await fetch(`${BASE}/api/projects/${SLUG}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },

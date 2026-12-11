@@ -1,4 +1,4 @@
-import { CENARIOS, ClimaId, Storyboard } from "@/lib/vocabulary";
+import { ACOES as ACOES_VOCAB, ATIVIDADES as ATIVIDADES_VOCAB, CENARIOS, ClimaId, EFEITOS as EFEITOS_VOCAB, EXPRESSOES as EXPRESSOES_VOCAB, LUZES as LUZES_VOCAB, Storyboard } from "@/lib/vocabulary";
 
 type Dict = Record<string, any>;
 
@@ -96,36 +96,18 @@ const CLIMA_MAP: Record<string, ClimaId> = {
   tensao: "tensao",
 };
 
-const ACOES = new Set([
-  "parado", "falar", "apontar", "acenar", "comemorar", "pular", "rir", "debochar", "louco",
-  "chorar", "pensar", "cruzar_bracos", "bravo", "assustar", "surpreso", "maos_cintura",
-  "segurar", "mostrar", "dormir", "dancar", "tremer", "desanimar", "cair", "desmaiar",
-  "andar", "correr", "entrar", "sair", "digitar", "rezar", "gritar",
-]);
+// Vocabulário único: importa do vocabulary.ts em vez de lista própria.
+// (A lista própria antiga não tinha as ações de trabalho — erguer, limpar,
+// bater, despejar, girar — e zerava a direção no export.)
+const ACOES = new Set<string>(ACOES_VOCAB as readonly string[]);
 
-const EXPRESSOES = new Set([
-  "neutro", "serio", "sorrindo", "feliz", "rindo", "bravo", "triste", "assustado",
-  "surpreso", "pensativo", "orgulhoso", "nervoso", "debochado", "teimoso", "desconfiado",
-  "dormindo", "aliviado", "tonto",
-]);
+const EXPRESSOES = new Set<string>(EXPRESSOES_VOCAB as readonly string[]);
 
-const EFEITOS = new Set([
-  "nenhum", "tremor", "flash", "poeira", "explosao", "estrelas", "zzz", "chuva",
-  "confete", "fumaca", "folhas", "interrogacao", "exclamacao", "coracoes", "suor",
-  "notas", "raio", "splash",
-]);
+const EFEITOS = new Set<string>(EFEITOS_VOCAB as readonly string[]);
 
-const ATIVIDADES = new Set([
-  "tocar_piano", "tocar_violao", "boiar", "nadar", "remar", "correr_esteira", "pedalar",
-  "assistir_tv", "discursar", "lavar_louca", "bater_vitamina", "varrer", "hackear",
-  "usar_computador", "arremessar", "jogar_videogame", "cantar", "falar_celular",
-  "usar_celular", "dormir", "cozinhar", "comer", "beber", "treinar", "correr", "pintar",
-  "construir", "dirigir", "ensinar", "experimento", "observar_ceu", "plantar", "pescar",
-  "ganhar_premio", "ficar_rico", "vender", "apaixonar", "fotografar", "ler", "estudar",
-  "escrever", "ter_ideia", "falar", "nenhuma",
-]);
+const ATIVIDADES = new Set<string>(ATIVIDADES_VOCAB as readonly string[]);
 
-const LUZES = new Set(["dia", "dourado", "noite", "interior", "tempestade", "tarde", "neon", "quente"]);
+const LUZES = new Set<string>(LUZES_VOCAB as readonly string[]);
 
 const GRANDES = new Set([
   "farol", "predio", "montanha", "castelo", "palacio", "muralha", "estatua", "navio",
@@ -440,6 +422,14 @@ export function toMotorStoryboard(sb: Storyboard): Record<string, unknown> {
   }
 
   const planos = (copy.planos || []).map((p: Dict) => mapPlano(p, lugares));
+
+  // Direção V1.2 adaptada: os planos dirigidos passam pelo mesmo mapeamento
+  // (ação/expressão/objeto/câmera). Sem isso o still mostra uma coisa e o
+  // export via adapter mostra outra.
+  const dir = (copy as Dict).direcao;
+  if (dir && Array.isArray(dir.planos)) {
+    dir.planos = dir.planos.map((p: Dict) => mapPlano(p, lugares));
+  }
 
   // Eventos que apontam para elementos que não existem mais são removidos.
   const ids = new Set(elementos.map((e: Dict) => e.id));

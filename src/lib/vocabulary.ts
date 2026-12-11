@@ -256,6 +256,8 @@ export const EXPRESSOES = [
   "dormindo",
   "aliviado",
   "tonto",
+  "proud",
+  "pained",
 ] as const;
 
 export type ExpressaoId = (typeof EXPRESSOES)[number];
@@ -364,6 +366,7 @@ export type OndeId = (typeof ONDES)[number];
 
 export const OBJETOS = [
   "celular",
+  "tablet",
   "livro",
   "xicara",
   "placa",
@@ -422,6 +425,7 @@ export type GeminiVoiceId = (typeof VOZES_GEMINI)[number]["id"];
 
 export interface ActorFicha {
   pele?: string;
+  genero?: "masculino" | "feminino";
   camisa?: string;
   calca?: string;
   sapato?: string;

@@ -462,6 +462,25 @@ export function construir(nome, K, ELEMENTOS = [], semente = 0, spec = null) {
       return { altura: 8.4 };
     },
     placa: (g, e) => { add(new THREE.CylinderGeometry(0.06, 0.06, 2.2, 8), M.wood, 0, 1.1, 0, g); const pl = add(new THREE.PlaneGeometry(2.0, 0.75), new THREE.MeshToonMaterial({ gradientMap: K.grad, map: P.tex(P.placaTexto(e.texto || '')) }), 0, 2.1, 0.05, g); add(tbox(2.1, 0.85, 0.06, 1), M.wood, 0, 2.1, 0, g); return { altura: 2.5 }; },
+    milho: (g) => {
+      const stalk = toon({ color: '#5f8f3a' }), leaf = toon({ color: '#6fa844', side: THREE.DoubleSide }), cob = toon({ color: '#e8c35a' });
+      for (let i = 0; i < 7; i++) {
+        const a = i * 1.047, rr = 0.35 + (i % 3) * 0.28, x = Math.cos(a) * rr, z = Math.sin(a) * rr;
+        add(new THREE.CylinderGeometry(0.045, 0.06, 1.8, 7), stalk, x, 0.9, z, g);
+        for (let k = 0; k < 3; k++) { const l = add(new THREE.PlaneGeometry(0.16, 0.65), leaf, x, 0.9 + k * 0.35, z, g); l.rotation.set(0.5, a + k * 2.1, 0.35); }
+        const c = add(new THREE.SphereGeometry(0.07, 8, 6), cob, x * 1.05, 1.35, z * 1.05, g); c.scale.set(1, 2.2, 1);
+      }
+      // lama na base: é o que o pneu afunda
+      add(new THREE.CylinderGeometry(1.0, 1.15, 0.10, 18), toon({ color: '#4a3520', roughness: 1 }), 0, 0.05, 0, g, { cast: false });
+      return { altura: 2.2 };
+    },
+    celeiro: (g) => {
+      const wood = toon({ color: '#8a4a3a' }), roof = toon({ color: '#4a3020' });
+      add(tbox(6, 3.4, 4.5, 1), wood, 0, 1.7, 0, g);
+      const r = add(new THREE.ConeGeometry(4.4, 2.0, 4), roof, 0, 4.4, 0, g); r.rotation.y = Math.PI / 4; r.scale.set(1.2, 1, 1.0);
+      add(box(1.8, 2.4, 0.1), toon({ color: '#3a2418' }), 0, 1.2, 2.3, g, { cast: false });
+      return { altura: 5.6 };
+    },
     quadro: (g, e) => { add(tbox(3.3, 1.8, 0.1, 1), M.wood, 0, 1.9, 0, g); add(new THREE.PlaneGeometry(3.1, 1.6), new THREE.MeshToonMaterial({ gradientMap: K.grad, map: P.tex(P.quadroNegro(e.texto || '')) }), 0, 1.9, 0.06, g); for (const s of [-1, 1]) add(tbox(0.08, 1.0, 0.08, 1), M.wood, s * 1.4, 0.5, 0, g); return { altura: 2.8 }; },
     bau: (g) => { add(tbox(1.2, 0.7, 0.8, 1), M.wood, 0, 0.35, 0, g); const t = add(tbox(1.25, 0.25, 0.85, 1), M.wood, 0, 0.8, 0, g); add(tbox(1.26, 0.1, 0.1, 1), M.bronze, 0, 0.55, 0.4, g); g.userData.tampa = t; return { altura: 1 }; },
     ponte: (g) => { add(tbox(12, 0.3, 3, 1), M.plank, 0, 2, 0, g); for (const x of [-5, 0, 5]) for (const s of [-1, 1]) add(new THREE.CylinderGeometry(0.25, 0.25, 2.2, 8), M.rot, x, 0.9, s * 1.3, g); return { altura: 3 }; },

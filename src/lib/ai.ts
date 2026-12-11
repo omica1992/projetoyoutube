@@ -1962,7 +1962,7 @@ Vocabulário permitido:
 - objeto na mao: ${OBJETOS.join(", ")}
 
 Regras importantes de direção cinematográfica:
-1. Crie 1 a 3 personagens em "elenco" com IDs simples e cores hex harmoniosas na "ficha".
+1. Crie 1 a 3 personagens em "elenco" com IDs simples e cores hex harmoniosas na "ficha". Sempre preencha "genero" ("masculino" ou "feminino"), "cabelo" e "corCabelo"; personagens diferentes precisam de silhueta diferente.
 2. Use as locações em "lugares" (ou crie até 3). Se houver cenário sob medida, use cenario: "livre".
 3. Crie 2 a 4 "elementos" 3D relevantes para o cenário.
 4. Crie planos para TODAS as frases (0..${frases.length - 1}), informando "lugar", "atividade" 3D e "objeto" na mão sempre que a frase sugerir ação física.
@@ -1990,7 +1990,7 @@ Formato JSON:
   "legendaEstilo": "palavra",
   "seloLugar": "FAROL DA COSTA",
   "elenco": [
-    { "id": "leo", "nome": "Léo", "lugar": "centro", "ficha": { "pele": "#f2c6a0", "camisa": "#2f4a7a", "calca": "#1f2937", "cabelo": "curto", "corCabelo": "#2c1d14", "chapeu": "nenhum", "corpo": "adulto" } }
+    { "id": "leo", "nome": "Léo", "lugar": "centro", "ficha": { "genero": "masculino", "pele": "#f2c6a0", "camisa": "#2f4a7a", "calca": "#1f2937", "cabelo": "curto", "corCabelo": "#2c1d14", "chapeu": "nenhum", "corpo": "adulto" } }
   ],
   "elementos": [
     { "id": "farol1", "tipo": "farol", "onde": "fundo-esquerda", "lugar": "l1" }

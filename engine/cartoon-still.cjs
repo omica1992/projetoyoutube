@@ -99,8 +99,10 @@ const CHROME = process.env.CHROME ||
   const erro = await page.evaluate(() => window.err || '');
   if (erro) throw new Error('Motor cartoon: ' + erro);
 
-  const info = await page.evaluate((f) => {
-    window.renderFrame(f);
+  const seq = flags.seq ? String(flags.seq).split(',').map(Number) : null;
+  const info = await page.evaluate((f, seq) => {
+    if (seq) for (const sf of seq) window.renderFrame(sf);
+    else window.renderFrame(f);
     const c = document.getElementById('saida');
     return {
       total: window.TOTAL,
@@ -108,7 +110,7 @@ const CHROME = process.env.CHROME ||
       debug: window.propDebug ? window.propDebug() : null,
       data: c.toDataURL('image/jpeg', 0.92),
     };
-  }, FRAME);
+  }, FRAME, seq);
 
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, Buffer.from(info.data.split(',')[1], 'base64'));

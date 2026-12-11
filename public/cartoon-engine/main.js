@@ -1,10 +1,10 @@
 import * as THREE from './lib/three.module.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
-import { makeStickRig } from './stickrig.js';
+import { makeStickRig } from './stickrig.js?v=20261211h';
 import * as T from './toon.js';
 import * as P from './paint.js';
-import { SHOTS, TOTAL, shotAt, camAt, dofAt, lightFor, actorsAt, worldAt, fxAt, CENARIO, ELEMENTOS, overlayAt, SB, LUGARES } from './cena.js';
-import { construir } from './cenarios.js';
+import { SHOTS, TOTAL, shotAt, camAt, dofAt, lightFor, actorsAt, worldAt, fxAt, CENARIO, ELEMENTOS, overlayAt, SB, LUGARES } from './cena.js?v=20261211h';
+import { construir } from './cenarios.js?v=20261211h';
 import { M as EASE } from './motion.js';
 
 // escala < 1 (celular): o 3D é desenhado com menos pixels; textos e legenda seguem o layout de 1080x1920 (W0, H0)
@@ -253,6 +253,8 @@ function opcoesAtor(f) {
   else if (f.vestido) detalhes.push('sash');
   else detalhes.push('buttons');
   const hat = f.chapeu && f.chapeu !== 'nenhum' ? HAT_3D[f.chapeu] || 'cap' : undefined;
+  const fem = f.genero === 'feminino' || !!f.vestido;
+  const kid = f.corpo === 'crianca';
   return {
     ...BASE_RIG,
     jacket: f.camisa || '#3b82f6',
@@ -267,7 +269,12 @@ function opcoesAtor(f) {
     details: detalhes,
     style: 'tunic',
     civil: true,
-    bodyW: f.corpo === 'crianca' ? 0.72 : 0.82,
+    hair: f.cabelo || 'curto',
+    hairCol: f.corCabelo || '#2c1d14',
+    female: fem,
+    bodyShape: fem ? 'fem' : 'masc',
+    heightK: kid ? 0.74 : fem ? 0.965 : 1.035,
+    bodyW: kid ? 0.72 : fem ? 0.80 : 0.86,
   };
 }
 
@@ -347,6 +354,9 @@ function criarObjetoMao(id) {
     add(cyl(0.035, 0.04, 0.14), '#d97706', 0, 0.07, 0);
     add(cyl(0.012, 0.02, 0.05), '#92400e', 0, 0.16, 0);
     add(cyl(0.014, 0.014, 0.02), '#111827', 0, 0.19, 0);
+  } else if (id === 'tablet') {
+    add(box(0.24, 0.32, 0.014), '#111827', 0, 0.16, 0);
+    add(box(0.215, 0.285, 0.002), '#60a5fa', 0, 0.16, 0.009);
   } else if (id === 'celular') {
     add(box(0.075, 0.14, 0.012), '#111827', 0, 0.07, 0);
     add(box(0.065, 0.12, 0.002), '#60a5fa', 0, 0.07, 0.008);
@@ -354,7 +364,7 @@ function criarObjetoMao(id) {
     add(cyl(0.012, 0.012, 0.18), '#8b5a2b', 0, 0.09, 0);
     add(box(0.08, 0.035, 0.035), '#6b7280', 0, 0.18, 0);
   } else if (id === 'pano') {
-    add(box(0.12, 0.012, 0.1), '#e5e7eb', 0, 0.02, 0);
+    add(box(0.13, 0.11, 0.008), '#e5e7eb', 0, 0.02, 0);
   } else if (id === 'parafuso') {
     add(cyl(0.012, 0.012, 0.05), '#9ca3af', 0, 0.025, 0);
     add(cyl(0.02, 0.02, 0.01), '#6b7280', 0, 0.05, 0);
@@ -365,6 +375,19 @@ function criarObjetoMao(id) {
   g.rotation.set(-1.57, 0, 0);
   g.scale.setScalar(1.0);
   return g;
+}
+const _bbP = new THREE.Vector3(), _bbD = new THREE.Vector3(), _bbZ = new THREE.Vector3(0, 0, 1), _bbY = new THREE.Vector3(0, 1, 0), _bbQ = new THREE.Quaternion(), _bbPq = new THREE.Quaternion();
+// Tablet/pano/celular sempre legíveis: gira SÓ no eixo Y para encarar a câmera.
+// (O lookAt 3D virava o objeto de costas em renders sequenciais longos.)
+function billboardY(g, alvo) {
+  g.getWorldPosition(_bbP);
+  _bbD.subVectors(alvo, _bbP); _bbD.y = 0;
+  if (_bbD.lengthSq() < 1e-8) return;
+  _bbD.normalize();
+  _bbQ.setFromUnitVectors(_bbZ, _bbD);
+  g.parent.getWorldQuaternion(_bbPq);
+  g.quaternion.copy(_bbPq.invert().multiply(_bbQ));
+  g.updateMatrixWorld(true);
 }
 function equiparMao(rig, id, lado = 'Right') {
   if (!rig._mao) rig._mao = {};
@@ -500,6 +523,22 @@ function pesNoChao(rig, fwd, right, fase, andando, desloc) {
   passo('Right', fase + 0.5);
 }
 function maoNoAlvo(rig, sd, alvo, esq) {
+  // colisão simples com o torso: a mão não entra na cápsula do corpo
+  const peito = new THREE.Vector3();
+  const spine = rig.bone('Spine2');
+  if (spine) {
+    spine.getWorldPosition(peito);
+    if (alvo.y > peito.y - 0.55 && alvo.y < peito.y + 0.50) {
+      const dx = alvo.x - peito.x, dz = alvo.z - peito.z;
+      const d = Math.hypot(dx, dz);
+      const raio = 0.34;
+      if (d < raio) {
+        const k = raio / Math.max(d, 0.001);
+        alvo.x = peito.x + dx * k;
+        alvo.z = peito.z + dz * k;
+      }
+    }
+  }
   const dir = esq ? -1 : 1;
   const hint = alvo.clone().add(new THREE.Vector3(0, -0.45, 0)).addScaledVector(_right, dir * 0.55);
   SR.limb(rig, sd + 'Arm', sd + 'ForeArm', sd + 'Hand', alvo, hint);
@@ -530,7 +569,7 @@ const atores3D = (lista, camera, f, S) => {
     const { root } = rig;
     root.visible = true;
     if (root.parent !== SET.grupo) SET.grupo.add(root);
-    const s0 = (a.s || 1) * 1.08 * (rig.crianca ? 0.82 : 1);
+    const s0 = (a.s || 1) * 1.08 * (rig.crianca ? 0.82 : 1) * (rig.opts.heightK || 1);
     root.scale.setScalar(s0);
     let o = null; try { o = JSON.parse(a.key)[1]; } catch {}
     o = o || {};
@@ -561,6 +600,7 @@ const atores3D = (lista, camera, f, S) => {
       dy = Math.max(-lim, Math.min(lim, dy));
       yaw = yawCam + dy;
     }
+    if (andando && ['andar', 'correr', 'entrar', 'sair'].includes(acao)) yaw = Math.PI / 2;
     if (beat && beat.yaw != null) yaw = Number(beat.yaw);
     root.rotation.set(0, yaw, 0);
     root.updateMatrixWorld(true);
@@ -574,11 +614,6 @@ const atores3D = (lista, camera, f, S) => {
       const ab = modo === 'trabalho' ? 0.30 : 0.52;
       SR.rotWorld(rig.bone('LeftArm'), _fwd, ab);
       SR.rotWorld(rig.bone('RightArm'), _fwd, -ab);
-      root.updateMatrixWorld(true);
-    } else {
-      // o clipe de caminhada abre demais os braços; recolhe para o corpo
-      SR.rotWorld(rig.bone('LeftArm'), _fwd, -0.16);
-      SR.rotWorld(rig.bone('RightArm'), _fwd, 0.16);
       root.updateMatrixWorld(true);
     }
 
@@ -671,7 +706,7 @@ const atores3D = (lista, camera, f, S) => {
       };
       gesto(g.L, 'Left'); gesto(g.R, 'Right');
     }
-    pesNoChao(rig, _fwd, _right, fase, andando, andando ? 0 : (modo === 'trabalho' ? 0.06 : 0));
+    if (!andando) pesNoChao(rig, _fwd, _right, fase, false, modo === 'trabalho' ? 0.06 : 0);
     if (acao === 'tremer' || acao === 'surpreso') {
       root.position.x += Math.sin(f * 2.4) * 0.015;
       root.rotation.z = Math.sin(f * 3.2) * 0.012;
@@ -683,6 +718,7 @@ const atores3D = (lista, camera, f, S) => {
     if (propId) {
       const ladoMao = (modo === 'trabalho' && P.prop && P.prop.x < px) ? 'Left' : 'Right';
       const g = equiparMao(rig, propId, ladoMao);
+      if (g && (propId === 'tablet' || propId === 'celular' || propId === 'pano')) billboardY(g, camera.position);
       if (g && (acao === 'despejar' || acao === 'girar')) g.rotation.z = -0.85 + 0.18 * Math.sin(t * 3);
     } else if (rig._mao) {
       for (const k in rig._mao) rig._mao[k].visible = false;
@@ -930,7 +966,8 @@ window.renderFrame = (f) => {
   const atores = actorsAt(f, T);
   window.ATORES = atores;
   planejar3D(atores, S, f);
-  const C = camSemObstaculo(f, camAt(f), S);
+  const andandoCena = ['andar', 'correr', 'entrar', 'sair'].includes(S.acao);
+  const C = andandoCena ? camAt(f) : camSemObstaculo(f, camAt(f), S);
   // O rig 3D tem profundidade; a câmera do motor 2D ficava colada no ator.
   // Afasta a câmera do alvo e sobe um pouco o olhar para a cabeça não colar no topo.
   C.look[1] += 0.18;
@@ -948,12 +985,40 @@ window.renderFrame = (f) => {
     C.look[2] + (C.pos[2] - C.look[2]) * empurra,
   ];
   if (PLANO3D.cam) { C.pos = [...PLANO3D.cam.pos]; C.look = [...PLANO3D.cam.look]; C.fov = PLANO3D.cam.fov; }
+  if (S.camera) {
+    if (S.camera.pos) C.pos = [...S.camera.pos];
+    if (S.camera.aim || S.camera.look) C.look = [...(S.camera.aim || S.camera.look)];
+    if (S.camera.fov) C.fov = S.camera.fov;
+  }
   applyLight(L, f);
   camera.position.set(...C.pos); camera.up.set(0, 1, 0); camera.lookAt(...C.look); camera.rotateZ(rx(C.roll || 0));
   camera.fov = C.fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   placeSun(L, new THREE.Vector3(...(C.shadowAt || C.look)));
   drawActors([...atores, ...fxAt(f, T)], camera);
   atores3D(atores, camera, f, S);
+  // sonda de direção: o que o motor viu neste quadro (para o QA still × MP4)
+  try {
+    const dbg = { f, plano: S.id, acao: S.acao, objetos: S.objetos || null, mao: {} };
+    for (const id in RIGS) {
+      const r = RIGS[id], m = {};
+      for (const k in (r._mao || {})) {
+        const g = r._mao[k], w = g.getWorldPosition(g.position.clone());
+        m[k] = { vis: g.visible, p: [+w.x.toFixed(2), +w.y.toFixed(2), +w.z.toFixed(2)], n: g.children.length };
+      }
+      dbg.mao[id] = m;
+    }
+    dbg.cam = camera.position.toArray().map((n) => +n.toFixed(2));
+    // o tablet da Nádia: onde projeta na tela e o que um raio até ele atinge
+    const rn = RIGS.nadia, rg = rn && rn._mao && (rn._mao['tablet|Right'] || rn._mao['tablet|Left']);
+    if (rg) {
+      const gp = rg.getWorldPosition(new THREE.Vector3());
+      const ndc = gp.clone().project(camera);
+      dbg.tablet = { ndc: [+ndc.x.toFixed(3), +ndc.y.toFixed(3), +ndc.z.toFixed(3)] };
+      const rc = new THREE.Raycaster(camera.position.clone(), gp.clone().sub(camera.position).normalize());
+      dbg.tablet.hits = rc.intersectObject(scene, true).slice(0, 4).map((h) => ({ d: +h.distance.toFixed(2), geo: h.object.geometry && h.object.geometry.type, mat: h.object.material && h.object.material.type }));
+    }
+    window.__frameDebug = dbg;
+  } catch {}
   sky.position.copy(camera.position);
   for (const c of clouds) c.quaternion.copy(camera.quaternion);
   // pass A: colour

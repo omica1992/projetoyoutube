@@ -15,7 +15,7 @@ type MotorPayload = {
   tempos: TimingsData | null;
 };
 
-const MOTOR_URL = "/cartoon-engine/view.html";
+const MOTOR_URL = "/cartoon-engine/view.html?v=20261211h";
 
 function delay(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
