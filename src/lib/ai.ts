@@ -1673,6 +1673,24 @@ export function corrigirStoryboard(sb: Storyboard, frases: string[]): Storyboard
     }
   }
 
+  // Foco em elemento removido (ex.: carro procedural apagado) volta para o ator.
+  const alvosValidos = new Set([
+    ...elementos.map((e) => e.id),
+    ...modelos.map((m) => m.id),
+    ...fenomenos.map((f) => f.id),
+  ]);
+  const elencoIds = new Set((sb.elenco || []).map((a) => a.id));
+  for (const p of planos) {
+    if (p.foco && !alvosValidos.has(p.foco) && !elencoIds.has(p.foco)) {
+      const ator = (p.quem || [])[0] || sb.elenco?.[0]?.id;
+      if (ator) {
+        avisos.push(`Plano ${p.frase + 1}: foco "${p.foco}" não existe mais; voltou para "${ator}".`);
+        p.foco = ator;
+        if (p.enquadramento === "detalhe" || p.enquadramento === "macro") p.enquadramento = "medio";
+      }
+    }
+  }
+
   // QA de enquadramento: detalhe/macro em ator corta a cabeça no motor 3D.
   const atoresIds = new Set((sb.elenco || []).map((a) => a.id));
   planos.forEach((p, i) => {

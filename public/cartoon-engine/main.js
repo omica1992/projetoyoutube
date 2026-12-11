@@ -197,7 +197,7 @@ if (PROPS.length) {
       });
       const set = SETS[idx] || SETS[0];
       (set && set.grupo ? set.grupo : scene).add(obj);
-      PROPS_OBJS.push({ nome: p.nome || p.glbUrl, obj });
+      PROPS_OBJS.push({ nome: p.nome || p.glbUrl, obj, onde: p.onde, lugar: p.lugar, cx: c.x, cz: c.z });
       window.PROPS_OK++;
       console.log('prop ok:', p.nome || p.glbUrl, alvo + 'm');
     } catch (e) {
@@ -351,6 +351,16 @@ const atores3D = (lista, camera, f, S) => {
   });
   const ativos = new Set(ids.slice(0, principais.length));
   for (const id in RIGS) if (!ativos.has(id)) RIGS[id].root.visible = false;
+
+  // O objeto principal (o trator, o carro...) acompanha o ator em cena para
+  // não sair do quadro nos planos fechados. Os demais ficam fixos.
+  const prop = PROPS_OBJS[0];
+  if (prop && principais.length) {
+    const alvo = principais.find((a, i) => ids[i] === S.foco) || principais[0];
+    const lado = prop.onde === 'esquerda' ? -0.6 : prop.onde === 'direita' ? 0.6 : 0.3;
+    prop.obj.position.x = alvo.x + lado - (prop.cx || 0);
+    prop.obj.position.z = (alvo.z || 0) - 3.1 - (prop.cz || 0);
+  }
 };
 
 // ---------- cards ----------
@@ -553,6 +563,14 @@ window.renderFrame = (f) => {
   usarLugar(S.local || 0);
   const W_ = worldAt(f); SET.anim(f, W_); quadroObst = f; // o cenário do quadro primeiro (o que está visível), depois a câmera confere o caminho
   const C = camSemObstaculo(f, camAt(f), S);
+  // O rig 3D tem profundidade; a câmera do motor 2D ficava colada no ator.
+  // Afasta a câmera do alvo e sobe um pouco o olhar para a cabeça não colar no topo.
+  C.look[1] += 0.18;
+  C.pos = [
+    C.look[0] + (C.pos[0] - C.look[0]) * 1.75,
+    C.look[1] + (C.pos[1] - C.look[1]) * 1.75,
+    C.look[2] + (C.pos[2] - C.look[2]) * 1.75,
+  ];
   applyLight(L, f);
   camera.position.set(...C.pos); camera.up.set(0, 1, 0); camera.lookAt(...C.look); camera.rotateZ(rx(C.roll || 0));
   camera.fov = C.fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
