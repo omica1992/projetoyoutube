@@ -298,6 +298,71 @@ function rosto(expr, boca) {
   return FACES[nome];
 }
 
+// ---------- objetos na mão (3D) ----------
+const toonMat = (c) => new THREE.MeshToonMaterial({ color: c });
+function criarObjetoMao(id) {
+  const g = new THREE.Group();
+  const add = (geo, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
+    const m = new THREE.Mesh(geo, toonMat(color));
+    m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; g.add(m); return m;
+  };
+  const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+  const cyl = (a, b, h) => new THREE.CylinderGeometry(a, b, h, 12);
+  const sph = (r) => new THREE.SphereGeometry(r, 14, 10);
+  if (id === 'colher') {
+    add(cyl(0.008, 0.008, 0.16), '#c7ccd4', 0, 0.08, 0);
+    const s = add(sph(0.035), '#dfe3e8', 0, 0.17, 0); s.scale.set(1, 0.35, 0.7);
+  } else if (id === 'faca') {
+    add(box(0.018, 0.02, 0.12), '#8b5a2b', 0, 0.06, 0);
+    add(box(0.012, 0.03, 0.14), '#cfd4da', 0, 0.06, 0.12);
+  } else if (id === 'chave') {
+    add(cyl(0.011, 0.011, 0.14), '#b8bcc4', 0, 0.07, 0);
+    add(box(0.05, 0.012, 0.02), '#b8bcc4', 0, 0.14, 0);
+    add(box(0.02, 0.012, 0.05), '#b8bcc4', 0.02, 0.14, 0);
+  } else if (id === 'garrafa') {
+    add(cyl(0.035, 0.04, 0.14), '#d97706', 0, 0.07, 0);
+    add(cyl(0.012, 0.02, 0.05), '#92400e', 0, 0.16, 0);
+    add(cyl(0.014, 0.014, 0.02), '#111827', 0, 0.19, 0);
+  } else if (id === 'celular') {
+    add(box(0.075, 0.14, 0.012), '#111827', 0, 0.07, 0);
+    add(box(0.065, 0.12, 0.002), '#60a5fa', 0, 0.07, 0.008);
+  } else if (id === 'martelo') {
+    add(cyl(0.012, 0.012, 0.18), '#8b5a2b', 0, 0.09, 0);
+    add(box(0.08, 0.035, 0.035), '#6b7280', 0, 0.18, 0);
+  } else if (id === 'pano') {
+    add(box(0.12, 0.012, 0.1), '#e5e7eb', 0, 0.02, 0);
+  } else if (id === 'parafuso') {
+    add(cyl(0.012, 0.012, 0.05), '#9ca3af', 0, 0.025, 0);
+    add(cyl(0.02, 0.02, 0.01), '#6b7280', 0, 0.05, 0);
+  } else {
+    add(box(0.05, 0.05, 0.05), '#f59e0b', 0, 0.03, 0);
+  }
+  g.position.set(0, 0.07, 0.07);
+  g.rotation.set(-0.9, 0, 0.2);
+  g.scale.setScalar(1.25);
+  return g;
+}
+function equiparMao(rig, id) {
+  if (!rig._mao) rig._mao = {};
+  if (!rig._mao[id]) {
+    const hand = rig.bone('RightHand') || rig.bone('LeftHand');
+    if (!hand) return null;
+    const g = criarObjetoMao(id);
+    hand.add(g);
+    rig._mao[id] = g;
+  }
+  for (const k in rig._mao) rig._mao[k].visible = k === id;
+  return rig._mao[id];
+}
+
+// ---------- fumaça do motor (quando o trator treme) ----------
+const smokeTex = P.tex(P.radial('230,230,230', 0.7));
+const SMOKE = [];
+for (let i = 0; i < 7; i++) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, transparent: true, opacity: 0, depthWrite: false }));
+  s.visible = false; scene.add(s); SMOKE.push(s);
+}
+
 const atores3D = (lista, camera, f, S) => {
   const ids = ((S.quem && S.quem.length ? S.quem : (SB.elenco || []).map((a) => a.id)) || []).filter((id) => RIGS[id]);
   const principais = lista.filter((a) => !a.peq && (a.order || 2) < 5);
@@ -316,7 +381,9 @@ const atores3D = (lista, camera, f, S) => {
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
     const clip = o && o.andar > 1.6 ? 'run' : o && (o.andar || o.entrar || o.sair) ? 'walk' : o && o.expr === 'triste' ? 'sad_pose' : 'idle';
-    SR.clipAt(rig, clip, f / 30 + ((a.seed || 0) % 7) * 0.37);
+    const acao = (S.acoes && S.acoes[id]) || (S.foco === id ? S.acao : '') || '';
+    const t = f / 30;
+    SR.clipAt(rig, clip, t + ((a.seed || 0) % 7) * 0.37);
     if (clip === 'idle') {
       SR.rotWorld(rig.bone('LeftArm'), fwd, 0.5);
       SR.rotWorld(rig.bone('RightArm'), fwd, -0.5);
@@ -324,17 +391,40 @@ const atores3D = (lista, camera, f, S) => {
       SR.rotWorld(rig.bone('RightForeArm'), fwd, 0.3);
       const braco = (lado, tipo) => {
         if (!tipo || tipo === 'hang') return;
-        const arm = rig.bone(lado + 'Arm'), fore = rig.bone(lado + 'ForeArm');
+        const arm = rig.bone(lado + 'Arm'), fore = rig.bone(lado + 'ForeArm'), hand = rig.bone(lado + 'Hand');
         const s = lado === 'Left' ? 1 : -1;
-        if (tipo === 'up') { SR.rotWorld(arm, fwd, s * -1.9); SR.rotWorld(fore, fwd, s * -0.2); }
-        else if (tipo === 'show' || tipo === 'point') { SR.rotWorld(arm, right, s * -1.15); SR.rotWorld(fore, right, s * -0.2); }
-        else if (tipo === 'hold') { SR.rotWorld(arm, right, s * -0.65); SR.rotWorld(fore, right, s * -0.35); }
-        else if (tipo === 'hip') { SR.rotWorld(arm, fwd, s * 1.05); SR.rotWorld(fore, fwd, s * -0.85); }
-        else if (tipo === 'cross') { SR.rotWorld(arm, fwd, s * 0.15); SR.rotWorld(fore, right, s * -1.55); }
-        else if (tipo === 'run') { SR.rotWorld(arm, right, s * -0.8); }
+        const p = new THREE.Vector3(); arm.getWorldPosition(p);
+        const alvo = new THREE.Vector3();
+        const set = (x, y, z) => alvo.set(p.x + x * s, p.y + y, p.z + z);
+        if (tipo === 'up') set(0, 0.9, 0.1);
+        else if (tipo === 'show' || tipo === 'point') set(0, 0.45, 1.0);
+        else if (tipo === 'hold') set(0, -0.1, 0.9);
+        else if (tipo === 'despejar') set(0, -0.05, 0.95);
+        else if (tipo === 'hip') set(0.25, -0.65, 0.2);
+        else if (tipo === 'cross') set(-0.45, 0.0, 0.5);
+        else if (tipo === 'mexer') set(0.35 * Math.sin(t * 9), -0.2, 0.95);
+        else if (tipo === 'martelo') set(0, 0.1 + 0.35 * Math.sin(t * 10), 0.85);
+        else if (tipo === 'volante') set(0.2 * Math.sin(t * 12), 0.0, 0.9);
+        else if (tipo === 'wave') set(0, 1.0, 0.2);
+        else if (tipo === 'cheek') set(0.35, 0.6, 0.3);
+        else if (tipo === 'chin') set(0.1, 0.45, 0.35);
+        else if (tipo === 'temple') set(0.3, 0.8, 0.2);
+        else if (tipo === 'face') set(0.2, 0.7, 0.35);
+        else if (tipo === 'belly') set(0.15, 0.1, 0.4);
+        else return;
+        SR.aim(arm, fore, alvo);
+        SR.aim(fore, hand, alvo);
       };
       braco('Left', o && o.L);
       braco('Right', o && o.R);
+    }
+
+    const propId = (o && o.prop) || (S.objetos && S.objetos[id]) || null;
+    if (propId) {
+      const g = equiparMao(rig, propId);
+      if (g && acao === 'despejar') g.rotation.z = -0.9 + 0.15 * Math.sin(t * 4);
+    } else if (rig._mao) {
+      for (const k in rig._mao) rig._mao[k].visible = false;
     }
     SR.updateLimbs(rig);
     const TM = window.TEMPOS;
@@ -361,6 +451,31 @@ const atores3D = (lista, camera, f, S) => {
     prop.obj.position.x = alvo.x + lado - (prop.cx || 0);
     prop.obj.position.z = (alvo.z || 0) - 3.1 - (prop.cz || 0);
   }
+
+  // Motor tremendo/fumegando: o roteiro pede, o prop precisa reagir.
+  const efeito = String(S.efeito || '');
+  const textoFrase = String((window.TEMPOS && window.TEMPOS.frases && window.TEMPOS.frases[S.frase] || {}).texto || '');
+  const tremendo = /fumaca|tremor|tremer/.test(efeito) || /treme|ronca|cospe|fumaca/.test(textoFrase);
+  if (prop) {
+    if (tremendo) {
+      prop.obj.position.x += Math.sin(f * 2.3) * 0.035;
+      prop.obj.rotation.z = Math.sin(f * 3.1) * 0.012;
+    } else {
+      prop.obj.rotation.z = 0;
+    }
+  }
+  SMOKE.forEach((s, i) => {
+    s.visible = !!(tremendo && prop);
+    if (!s.visible) return;
+    const u = (((f / 30) * 0.8 + i / 7) % 1 + 1) % 1;
+    s.position.set(
+      prop.obj.position.x + Math.sin(i * 2.1) * 0.15 + u * 0.4,
+      2.35 + u * 1.8,
+      prop.obj.position.z - 0.1 + Math.cos(i * 1.7) * 0.2
+    );
+    s.material.opacity = 0.4 * (1 - u);
+    s.scale.setScalar(0.35 + u * 0.75);
+  });
 };
 
 // ---------- cards ----------

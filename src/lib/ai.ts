@@ -1691,6 +1691,52 @@ export function corrigirStoryboard(sb: Storyboard, frases: string[]): Storyboard
     }
   }
 
+  // Ação e objeto concretos: o roteiro diz "ergue a colher", "limpa", "bate",
+  // "despeja", "vira a chave"; o storyboard precisa refletir isso no rig.
+  const OBJ_TXT: Array<[RegExp, string]> = [
+    [/colher/, "colher"],
+    [/pano|flanela/, "pano"],
+    [/parafuso|solenoide/, "parafuso"],
+    [/chave/, "chave"],
+    [/garrafa|diesel|oleo/, "garrafa"],
+    [/tablet|celular/, "celular"],
+    [/martelo/, "martelo"],
+    [/faca/, "faca"],
+  ];
+  const ACAO_TXT: Array<[RegExp, string]> = [
+    [/ergue|levanta/, "erguer"],
+    [/limpa/, "limpar"],
+    [/bate|martela/, "bater"],
+    [/despeja/, "despejar"],
+    [/prende|vira|gira|aperta/, "girar"],
+    [/treme|ronca|cospe/, "tremer"],
+  ];
+  for (const p of planos) {
+    const txt = semAcento(frases[p.frase] || "");
+    const ator = p.foco && elencoIds.has(p.foco) ? p.foco : (p.quem || [])[0];
+    for (const [re, id] of OBJ_TXT) {
+      if (!re.test(txt)) continue;
+      const atual = ator ? p.objetos?.[ator] : p.objeto;
+      if (ator && (!atual || atual === "faca") && atual !== id) {
+        p.objetos = { ...(p.objetos || {}), [ator]: id as never };
+        p.objeto = id as never;
+        avisos.push(`Plano ${p.frase + 1}: objeto "${id}" definido pelo texto.`);
+      }
+      break;
+    }
+    const forte = [/limpa/, /bate|martela/, /despeja/, /prende|vira|gira|aperta/, /treme|ronca|cospe/].some((re) => re.test(txt));
+    const trocavel = !p.acao || p.acao === "parado" || p.acao === "falar" || (forte && ["segurar", "mostrar", "surpreso"].includes(String(p.acao)));
+    if (trocavel) {
+      for (const [re, ac] of ACAO_TXT) {
+        if (!re.test(txt)) continue;
+        p.acao = ac as never;
+        avisos.push(`Plano ${p.frase + 1}: ação "${ac}" definida pelo texto.`);
+        break;
+      }
+    }
+    if (/treme|ronca|cospe|fumaca/.test(txt)) p.efeito = "fumaca" as never;
+  }
+
   // QA de enquadramento: detalhe/macro em ator corta a cabeça no motor 3D.
   const atoresIds = new Set((sb.elenco || []).map((a) => a.id));
   planos.forEach((p, i) => {
