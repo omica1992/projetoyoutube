@@ -4,6 +4,7 @@ import fs from "fs/promises";
 import path from "path";
 import { getProject, saveProject } from "@/lib/storage";
 import { buildRenderScript } from "@/lib/renderScript";
+import { toMotorStoryboard } from "@/engine/cartoonAdapter";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -15,14 +16,28 @@ const PROJECTS_DIR = path.join(PROJECT_ROOT, ".data", "projects");
 /** Servidor do usuário que executa o motor (Chrome headless + ffmpeg). */
 const RENDER_WORKER_URL = process.env.RENDER_WORKER_URL || "";
 
+/**
+ * Roteiro convertido para o motor cartoon completo (o mesmo do preview). O worker usa
+ * esse payload para renderizar com o motor cartoon; sem storyboard/tempos devolve
+ * undefined e o worker mantém o motor antigo.
+ */
+function motorPayload(project: { storyboard: Parameters<typeof toMotorStoryboard>[0] | null; tempos: unknown }) {
+  if (!project.storyboard || !project.tempos) return undefined;
+  try {
+    return { storyboard: toMotorStoryboard(project.storyboard), tempos: project.tempos };
+  } catch {
+    return undefined;
+  }
+}
+
 // Um render por vez no modo local: o motor abre um Chrome headless e usa a GPU.
 let busy = false;
 
-function runEngine(outPath: string, slug: string, w: number, h: number, fps: number): Promise<void> {
+function runEngine(outPath: string, slug: string, w: number, h: number, fps: number, cartoon = false): Promise<void> {
   return new Promise((resolve, reject) => {
     const child = spawn(
       process.execPath,
-      ["render.cjs", outPath, String(w), String(h), String(fps), `--proj=${slug}`],
+      ["render.cjs", outPath, String(w), String(h), String(fps), `--proj=${slug}`, ...(cartoon ? ["--cartoon"] : [])],
       { cwd: ENGINE_DIR }
     );
     let stderr = "";
@@ -64,7 +79,7 @@ export async function POST(
       const r = await fetch(`${RENDER_WORKER_URL}/render`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ slug }),
+        body: JSON.stringify({ slug, motor: motorPayload(project) }),
       });
       const data = await r.json().catch(() => ({}));
       if (!r.ok && r.status !== 202) {
@@ -113,11 +128,14 @@ export async function POST(
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(path.join(dir, "script.json"), JSON.stringify(script, null, 2));
 
+    const motor = motorPayload(project);
+    if (motor) await fs.writeFile(path.join(dir, "motor.json"), JSON.stringify(motor));
+
     const w = Math.min(1080, Math.max(360, body.largura || 1080));
     const h = Math.round((w * 1920) / 1080);
     const fps = Math.min(30, Math.max(24, body.fps || 30));
 
-    await runEngine(outPath, project.slug, w, h, fps);
+    await runEngine(outPath, project.slug, w, h, fps, !!motor);
 
     const stat = await fs.stat(outPath);
     const updated = await saveProject({

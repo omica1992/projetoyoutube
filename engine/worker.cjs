@@ -19,6 +19,9 @@ const GEMINI_KEY = process.env.GEMINI_API_KEY;
 
 const ACTIVE = new Map(); // slug -> {started, status, videoUrl?, error?}
 const TTS_ACTIVE = new Map(); // slug -> {started, status, progresso?, duracao?, error?}
+// slug -> {storyboard, tempos}: roteiro já convertido para o motor cartoon (enviado pelo app).
+// Com ele o render usa o motor cartoon completo; sem ele, cai no motor antigo (office).
+const MOTORES = new Map();
 
 function json(res, code, body) {
   const b = JSON.stringify(body);
@@ -268,12 +271,20 @@ async function doRender(slug) {
   try {
     st.status = 'preparando';
     const { voicePath } = await fetchProject(slug);
+    const motor = MOTORES.get(slug);
+    if (motor && motor.storyboard) {
+      fs.writeFileSync(path.join(ENGINE_ROOT, '.data', 'projects', slug, 'motor.json'), JSON.stringify(motor));
+    }
 
     st.status = 'renderizando';
     await new Promise((resolve, reject) => {
       const largura = process.env.RENDER_WIDTH || '1080';
       const fps = process.env.RENDER_FPS || '30';
       const args = ['render.cjs', path.join(OUT_ROOT, slug, 'video.mp4'), largura, String(Math.round((largura * 1920) / 1080)), fps, '--proj=' + slug, '--jobs=3'];
+      if (motor && motor.storyboard) {
+        args.push('--cartoon');
+        if (process.env.RENDER_BONECO) args.push('--boneco=' + process.env.RENDER_BONECO);
+      }
       // o render.cjs busca script.json via HTTP no servidor local; rodamos com
       // --proj apontando pro slug e deixamos o http server interno servir.
       const proc = spawn('node', args, { cwd: __dirname, env: { ...process.env, RENDER_LOCAL_ONLY: '1' } });
@@ -301,6 +312,7 @@ async function doRender(slug) {
     st.status = 'ok';
     fs.rmSync(path.join(OUT_ROOT, slug), { recursive: true, force: true });
     fs.rmSync(path.join(ENGINE_ROOT, '.data', 'projects', slug), { recursive: true, force: true });
+    MOTORES.delete(slug);
     if (voicePath) fs.rmSync(voicePath, { force: true });
   } catch (e) {
     st.status = 'erro';
@@ -476,8 +488,9 @@ const server = http.createServer((req, res) => {
     req.on('data', (c) => (body += c));
     req.on('end', () => {
       try {
-        const { slug } = JSON.parse(body || '{}');
+        const { slug, motor } = JSON.parse(body || '{}');
         if (!slug) return json(res, 400, { error: 'Informe slug.' });
+        if (motor && motor.storyboard) MOTORES.set(slug, motor); else MOTORES.delete(slug);
         const existente = ACTIVE.get(slug);
         // "ok" é terminal: um novo POST significa "exportar de novo".
         if (existente && existente.status !== 'ok' && existente.status !== 'erro') {
