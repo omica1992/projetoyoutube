@@ -1642,6 +1642,46 @@ export function corrigirStoryboard(sb: Storyboard, frases: string[]): Storyboard
     }
   }
 
+  // QA de enquadramento: detalhe/macro em ator corta a cabeça no motor 3D.
+  const atoresIds = new Set((sb.elenco || []).map((a) => a.id));
+  planos.forEach((p, i) => {
+    if (atoresIds.has(p.foco) && (p.enquadramento === "detalhe" || p.enquadramento === "macro")) {
+      avisos.push(
+        `Plano ${i + 1}: ${p.enquadramento} no ator "${p.foco}" cortava a cabeça; trocado para close.`
+      );
+      p.enquadramento = "close";
+    }
+    if (p.atividade === "construir" && ["detalhe", "macro", "close"].includes(p.enquadramento)) {
+      avisos.push(
+        `Plano ${i + 1}: atividade "construir" em ${p.enquadramento} colocava a mesa na frente da câmera; virou plano médio.`
+      );
+      p.enquadramento = "medio";
+      p.atividade = "nenhuma";
+    }
+  });
+
+  // Gancho: se a primeira frase inteira cabe num único plano longo, corta no meio.
+  const planosFrase0 = planos.filter((p) => p.frase === 0);
+  const palavras0 = String(frases[0] || "").trim().split(/\s+/).filter(Boolean);
+  if (planosFrase0.length === 1 && palavras0.length >= 7) {
+    const base = planosFrase0[0];
+    const meio = palavras0[Math.floor(palavras0.length / 2)].replace(/[^\p{L}\p{N}-]/gu, "");
+    if (meio) {
+      const novo = {
+        ...base,
+        palavra: meio,
+        enquadramento: "panorama",
+        movimento: "afastar",
+        atividade: "nenhuma" as never,
+        texto: undefined,
+        eventos: [],
+      };
+      const idx = planos.indexOf(base);
+      planos.splice(idx + 1, 0, novo as (typeof planos)[number]);
+      avisos.push(`Gancho: frase 1 dividida em dois planos (corte em "${meio}") para não ficar parada.`);
+    }
+  }
+
   return { ...sb, lugares, elementos, modelosCustom: modelos, fenomenos, planos, avisos };
 }
 

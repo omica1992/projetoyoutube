@@ -1,5 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getProject, readMedia, saveMedia, saveProject } from "@/lib/storage";
+import {
+  createSignedMediaUrl,
+  getProject,
+  getStorageMode,
+  readMedia,
+  saveMedia,
+  saveProject,
+} from "@/lib/storage";
 
 export const runtime = "nodejs";
 
@@ -17,6 +24,26 @@ export async function GET(
   const contentType = MIME[file];
   if (!contentType) {
     return NextResponse.json({ error: "Arquivo não permitido." }, { status: 400 });
+  }
+  if (getStorageMode() !== "local" && file !== "video.mp4") {
+    const buf = await readMedia(slug, file);
+    if (!buf) return NextResponse.json({ error: "Mídia não encontrada." }, { status: 404 });
+    return new NextResponse(new Uint8Array(buf), {
+      status: 200,
+      headers: {
+        "Content-Type": contentType,
+        "Content-Length": String(buf.length),
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+  if (getStorageMode() !== "local") {
+    const url = await createSignedMediaUrl(slug, file);
+    if (url) {
+      const res = NextResponse.redirect(url);
+      res.headers.set("Access-Control-Allow-Origin", "*");
+      return res;
+    }
   }
   const buf = await readMedia(slug, file);
   if (!buf) {

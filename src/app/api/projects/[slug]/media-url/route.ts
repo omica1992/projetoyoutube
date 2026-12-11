@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   createSignedMediaUrl,
   getProject,
+  getStorageMode,
   isAllowedMedia,
-  isSupabaseStorage,
 } from "@/lib/storage";
 
 export const runtime = "nodejs";
@@ -24,7 +24,8 @@ export async function GET(
       return NextResponse.json({ error: "Projeto não encontrado." }, { status: 404 });
     }
 
-    if (!isSupabaseStorage()) {
+    const mode = getStorageMode();
+    if (mode === "local") {
       return NextResponse.json({
         url: `/api/projects/${project.slug}/media/${file}`,
         mode: "local",
@@ -35,7 +36,7 @@ export async function GET(
     if (!url) {
       return NextResponse.json({ error: "Mídia não encontrada." }, { status: 404 });
     }
-    return NextResponse.json({ url, mode: "supabase" });
+    return NextResponse.json({ url, mode });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Falha ao gerar URL de mídia." },

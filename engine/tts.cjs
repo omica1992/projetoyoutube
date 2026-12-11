@@ -193,12 +193,26 @@ async function sintetizarFrase(frase, voz, apiKey, indice) {
   throw ultimo || new Error('Falha no Gemini TTS.');
 }
 
+function edgeFallback(frases, voz, outDir, log) {
+  const { execFileSync } = require('child_process');
+  const py = process.env.EDGE_TTS_PY || 'python3';
+  const script = path.join(__dirname, 'edge_tts.py');
+  const input = path.join(outDir, 'edge-in.json');
+  fs.mkdirSync(outDir, { recursive: true });
+  fs.writeFileSync(input, JSON.stringify({ frases, voz }));
+  if (log) log('Gemini sem cota: gerando narração com Edge TTS...');
+  execFileSync(py, [script, input, outDir], { stdio: 'inherit', timeout: 10 * 60 * 1000 });
+  const tempos = JSON.parse(fs.readFileSync(path.join(outDir, 'tempos.json'), 'utf8'));
+  return { tempos, provider: 'Microsoft Edge TTS (fallback de cota)' };
+}
+
 /**
  * Gera a narração completa e grava voz.wav + tempos.json no diretório dado.
  * Devolve { tempos, provider }.
  */
 async function gerarNarracao(frases, voz, apiKey, outDir, log) {
   voz = voz || 'Kore';
+  if (!apiKey) return edgeFallback(frases, voz, outDir, log);
   const pausaSec = 0.22;
   const pauseSamples = Math.floor(pausaSec * SAMPLE_RATE);
   const tailSamples = Math.floor(0.45 * SAMPLE_RATE);
@@ -210,13 +224,18 @@ async function gerarNarracao(frases, voz, apiKey, outDir, log) {
   // Lotes de 2, modelos alternados: mais que isso estoura a cota por minuto.
   const pcmList = [];
   const LOTE = 2;
-  for (let base = 0; base < frases.length; base += LOTE) {
-    const pedacos = frases.slice(base, base + LOTE).map((f) => String(f).trim());
-    const resultados = await Promise.all(
-      pedacos.map((texto, j) => (texto ? sintetizarFrase(texto, voz, apiKey, base + j) : Promise.resolve(null)))
-    );
-    resultados.forEach((pcm, j) => { pcmList[base + j] = pcm; });
-    if (log) log(`narração: lote ${Math.floor(base / LOTE) + 1}/${Math.ceil(frases.length / LOTE)} pronto`);
+  try {
+    for (let base = 0; base < frases.length; base += LOTE) {
+      const pedacos = frases.slice(base, base + LOTE).map((f) => String(f).trim());
+      const resultados = await Promise.all(
+        pedacos.map((texto, j) => (texto ? sintetizarFrase(texto, voz, apiKey, base + j) : Promise.resolve(null)))
+      );
+      resultados.forEach((pcm, j) => { pcmList[base + j] = pcm; });
+      if (log) log(`narração: lote ${Math.floor(base / LOTE) + 1}/${Math.ceil(frases.length / LOTE)} pronto`);
+    }
+  } catch (e) {
+    if (log) log(`Gemini TTS indisponível (${e.message}); usando Edge TTS...`);
+    return edgeFallback(frases, voz, outDir, log);
   }
 
   let provider = `Google AI Studio (${MODELOS[0]} · ${voz})`;

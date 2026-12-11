@@ -24,6 +24,11 @@ export async function GET(
     return NextResponse.json({ error: "Arquivo inválido." }, { status: 400 });
   }
 
+  const mediaBase = (process.env.MEDIA_SERVER_URL || "").replace(/\/+$/, "");
+  if (mediaBase) {
+    return NextResponse.redirect(`${mediaBase}/media/${slug}/props/${file}`);
+  }
+
   const headers = {
     "Content-Type": "model/gltf-binary",
     "Cache-Control": "public, max-age=86400",

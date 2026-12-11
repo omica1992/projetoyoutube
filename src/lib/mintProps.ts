@@ -12,6 +12,7 @@ import fs from "fs/promises";
 import path from "path";
 import { createClient } from "@supabase/supabase-js";
 import { getSecretEnv } from "./env";
+import { isServerStorage, uploadServerFile } from "./storage";
 
 export interface MintModel {
   slug: string;
@@ -142,6 +143,9 @@ export async function baixarGlb(modelo: MintModel): Promise<Buffer> {
 
 /** Sobe o GLB para o bucket studio-media e devolve uma URL estável do nosso proxy. */
 export async function subirGlb(slug: string, fileName: string, glb: Buffer): Promise<string | null> {
+  if (isServerStorage()) {
+    return uploadServerFile(slug, `props/${fileName}`, glb, "model/gltf-binary");
+  }
   const url = getSecretEnv("NEXT_PUBLIC_SUPABASE_URL");
   const key = getSecretEnv("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !key) return null; // modo local: grava no disco

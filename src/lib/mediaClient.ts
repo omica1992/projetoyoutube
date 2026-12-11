@@ -23,24 +23,22 @@ export async function uploadMedia(
     body: JSON.stringify({ file }),
   });
   const data = (await res.json().catch(() => ({}))) as {
-    mode?: "local" | "supabase";
+    mode?: "local" | "supabase" | "server";
     url?: string;
     signedUrl?: string;
+    token?: string;
     error?: string;
   };
   if (!res.ok) throw new Error(data.error || "Falha ao preparar upload.");
 
-  if (data.mode === "supabase") {
-    if (!data.signedUrl) throw new Error("Supabase não retornou a URL assinada de upload.");
-    // O upsert é definido na criação da URL assinada (storage.createSignedUploadUrl).
-    const put = await fetch(data.signedUrl, {
-      method: "PUT",
-      headers: { "Content-Type": contentType },
-      body: blob,
-    });
+  if (data.mode === "supabase" || data.mode === "server") {
+    if (!data.signedUrl) throw new Error("Storage não retornou a URL de upload.");
+    const headers: Record<string, string> = { "Content-Type": contentType };
+    if (data.mode === "server" && data.token) headers["X-Media-Token"] = data.token;
+    const put = await fetch(data.signedUrl, { method: "PUT", headers, body: blob });
     if (!put.ok) {
       const msg = await put.text().catch(() => "");
-      throw new Error(`Falha no upload para o Supabase: ${put.status} ${msg.slice(0, 160)}`);
+      throw new Error(`Falha no upload (${put.status}): ${msg.slice(0, 160)}`);
     }
   } else {
     const post = await fetch(

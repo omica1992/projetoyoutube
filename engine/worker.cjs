@@ -4,12 +4,15 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { spawn } = require('child_process');
 const { gerarNarracao } = require('./tts.cjs');
 
 const PORT = +(process.env.PORT || 8080);
 const ENGINE_ROOT = path.dirname(__dirname); // raiz do projeto (pai de engine/)
 const OUT_ROOT = path.join(ENGINE_ROOT, 'out');
+const MEDIA_DIR = process.env.MEDIA_DIR || path.join(ENGINE_ROOT, 'media');
+const MEDIA_SECRET = process.env.MEDIA_SECRET || '';
 const SUPABASE_URL = process.env.SUPABASE_URL;      // https://xxxx.supabase.co
 const SERVICE_ROLE = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const GEMINI_KEY = process.env.GEMINI_API_KEY;
@@ -46,14 +49,20 @@ async function fetchProject(slug) {
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'project.json'), JSON.stringify(row, null, 2));
 
-  // voz.wav do storage (se existir)
+  // voz.wav: preferência para o disco do servidor (novo storage), Supabase como legado
   let voicePath = null;
-  const v = await fetch(`${SUPABASE_URL}/storage/v1/object/studio-media/${slug}/voz.wav`, {
-    headers: { apikey: SERVICE_ROLE, Authorization: `Bearer ${SERVICE_ROLE}` },
-  });
-  if (v.ok) {
+  const localVoice = path.join(MEDIA_DIR, slug, 'voz.wav');
+  if (fs.existsSync(localVoice)) {
     voicePath = path.join(dir, 'voz.wav');
-    fs.writeFileSync(voicePath, Buffer.from(await v.arrayBuffer()));
+    fs.copyFileSync(localVoice, voicePath);
+  } else {
+    const v = await fetch(`${SUPABASE_URL}/storage/v1/object/studio-media/${slug}/voz.wav`, {
+      headers: { apikey: SERVICE_ROLE, Authorization: `Bearer ${SERVICE_ROLE}` },
+    });
+    if (v.ok) {
+      voicePath = path.join(dir, 'voz.wav');
+      fs.writeFileSync(voicePath, Buffer.from(await v.arrayBuffer()));
+    }
   }
 
   // script.json no formato do motor (gerado no projeto)
@@ -216,14 +225,11 @@ async function marcarTemVideo(slug) {
   }).catch(() => {});
 }
 
-/** Grava voz.wav + tempos no projeto do Supabase. */
+/** Grava voz.wav no disco do servidor + tempos no projeto do Supabase. */
 async function salvarNarracao(slug, vozWav, tempos, provider, voz, frases) {
-  const up = await fetch(`${SUPABASE_URL}/storage/v1/object/studio-media/${slug}/voz.wav`, {
-    method: 'POST',
-    headers: { apikey: SERVICE_ROLE, Authorization: `Bearer ${SERVICE_ROLE}`, 'Content-Type': 'audio/wav', 'x-upsert': 'true' },
-    body: vozWav,
-  });
-  if (!up.ok) throw new Error(`upload voz.wav: ${up.status} ${(await up.text().catch(() => '')).slice(0, 120)}`);
+  const mediaDir = path.join(MEDIA_DIR, slug);
+  fs.mkdirSync(mediaDir, { recursive: true });
+  fs.writeFileSync(path.join(mediaDir, 'voz.wav'), vozWav);
 
   const r = await fetch(`${SUPABASE_URL}/rest/v1/projects?slug=eq.${encodeURIComponent(slug)}&select=estado,roteiro`, {
     headers: { apikey: SERVICE_ROLE, Authorization: `Bearer ${SERVICE_ROLE}` },
@@ -279,7 +285,16 @@ async function doRender(slug) {
 
     st.status = 'subindo';
     const mp4Path = path.join(OUT_ROOT, slug, 'video.mp4');
-    const url = await uploadToSupabase(slug, 'video.mp4', mp4Path, 'video/mp4');
+    let url;
+    if (MEDIA_DIR) {
+      const mediaDir = path.join(MEDIA_DIR, slug);
+      fs.mkdirSync(mediaDir, { recursive: true });
+      fs.copyFileSync(mp4Path, path.join(mediaDir, 'video.mp4'));
+      const base = (process.env.MEDIA_PUBLIC_URL || '').replace(/\/+$/, '');
+      url = base ? `${base}/media/${slug}/video.mp4` : `/media/${slug}/video.mp4`;
+    } else {
+      url = await uploadToSupabase(slug, 'video.mp4', mp4Path, 'video/mp4');
+    }
     await marcarTemVideo(slug);
     st.videoUrl = url;
     st.finished = new Date().toISOString();
@@ -368,8 +383,91 @@ function enfileirar(slug, st) {
   processarFila().catch(() => {});
 }
 
+const MEDIA_TYPES = { '.mp4': 'video/mp4', '.wav': 'audio/wav', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.glb': 'model/gltf-binary', '.json': 'application/json' };
+
+function mediaCors(res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, PUT, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Media-Token, Range');
+  res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Accept-Ranges');
+}
+
+function mediaTokenOk(req, url, slug, file) {
+  if (!MEDIA_SECRET) return false;
+  const raw = String(req.headers['x-media-token'] || url.searchParams.get('token') || '');
+  const [exp, sig] = raw.split('.');
+  if (!exp || !sig || !Number.isFinite(+exp) || Date.now() > +exp) return false;
+  const want = crypto.createHmac('sha256', MEDIA_SECRET).update(`${slug}/${file}/${exp}`).digest('base64url');
+  try { return crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want)); } catch { return false; }
+}
+
+/** Mídia do projeto no disco do servidor (vídeo, voz, checagem e GLBs). */
+async function handleMedia(req, res, url) {
+  mediaCors(res);
+  if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+  const rel = decodeURIComponent(url.pathname.slice('/media/'.length));
+  const parts = rel.split('/').filter(Boolean);
+  if (!parts.length || parts.some((p) => p === '..' || p === '.' || !/^[A-Za-z0-9._-]+$/.test(p))) {
+    return json(res, 400, { error: 'Caminho inválido.' });
+  }
+  const slug = parts[0];
+  if (!/^[a-z0-9-]{1,80}$/.test(slug)) return json(res, 400, { error: 'Slug inválido.' });
+  const file = parts.slice(1).join('/');
+  if (!file) return json(res, 400, { error: 'Arquivo ausente.' });
+  const dest = path.join(MEDIA_DIR, slug, ...parts.slice(1));
+
+  if (req.method === 'PUT') {
+    if (!mediaTokenOk(req, url, slug, file)) return json(res, 401, { error: 'Token inválido.' });
+    await fs.promises.mkdir(path.dirname(dest), { recursive: true });
+    const tmp = `${dest}.tmp-${process.pid}-${Date.now()}`;
+    await new Promise((resolve, reject) => {
+      const out = fs.createWriteStream(tmp);
+      req.pipe(out);
+      out.on('finish', resolve);
+      out.on('error', reject);
+      req.on('error', reject);
+    });
+    await fs.promises.rename(tmp, dest);
+    const size = (await fs.promises.stat(dest)).size;
+    return json(res, 201, { ok: true, size });
+  }
+  if (req.method === 'DELETE') {
+    if (!mediaTokenOk(req, url, slug, file)) return json(res, 401, { error: 'Token inválido.' });
+    await fs.promises.unlink(dest).catch(() => {});
+    return json(res, 200, { ok: true });
+  }
+  if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'Método não permitido.' });
+
+  let stat;
+  try { stat = await fs.promises.stat(dest); } catch { return json(res, 404, { error: 'Arquivo não encontrado.' }); }
+  if (!stat.isFile()) return json(res, 404, { error: 'Arquivo não encontrado.' });
+  res.setHeader('Content-Type', MEDIA_TYPES[path.extname(dest).toLowerCase()] || 'application/octet-stream');
+  res.setHeader('Accept-Ranges', 'bytes');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  const range = req.headers.range;
+  if (range) {
+    const m = /bytes=(\d*)-(\d*)/.exec(String(range));
+    if (m) {
+      let start = m[1] ? parseInt(m[1], 10) : 0;
+      let end = m[2] ? parseInt(m[2], 10) : stat.size - 1;
+      if (!Number.isFinite(start) || start < 0) start = 0;
+      if (!Number.isFinite(end) || end >= stat.size) end = stat.size - 1;
+      if (start > end) { res.writeHead(416, { 'Content-Range': `bytes */${stat.size}` }); return res.end(); }
+      res.writeHead(206, { 'Content-Range': `bytes ${start}-${end}/${stat.size}`, 'Content-Length': end - start + 1 });
+      if (req.method === 'HEAD') return res.end();
+      return fs.createReadStream(dest, { start, end }).pipe(res);
+    }
+  }
+  res.writeHead(200, { 'Content-Length': stat.size });
+  if (req.method === 'HEAD') return res.end();
+  fs.createReadStream(dest).pipe(res);
+}
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
+  if (url.pathname.startsWith('/media/')) {
+    return handleMedia(req, res, url).catch((e) => json(res, 500, { error: e.message }));
+  }
   if (req.method === 'GET' && url.pathname === '/health') {
     return json(res, 200, { ok: true, ativos: ACTIVE.size, naFila: FILA.length, rodando });
   }

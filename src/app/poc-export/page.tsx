@@ -1,11 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { checkWebCodecsSupport, exportProjectToMp4, ExportProgress } from "@/audio/Mp4Exporter";
 import { renderMixAudio } from "@/audio/SoundEngine";
 import { ProjectData } from "@/lib/vocabulary";
 
-const SLUG = "por-que-gloria-apagou-o-farol";
+const SLUG_PADRAO = "por-que-gloria-apagou-o-farol";
 
 export default function PocExportPage() {
   const [status, setStatus] = useState("Pronto para testar o export com áudio.");
@@ -16,7 +16,26 @@ export default function PocExportPage() {
   const [error, setError] = useState<string | null>(null);
   const [stats, setStats] = useState<{ size: number; frames: number; sec: number; lufs: number } | null>(null);
 
+  // Exportação por URL: /poc-export?slug=<projeto>. Sem slug, usa o projeto POC.
+  const slugDaUrl = () => {
+    if (typeof window === "undefined") return SLUG_PADRAO;
+    return new URLSearchParams(window.location.search).get("slug")?.trim() || SLUG_PADRAO;
+  };
+
+  // Estado exposto para automação (Puppeteer) acompanhar sem depender do DOM.
+  useEffect(() => {
+    (window as unknown as Record<string, unknown>).__pocExport = {
+      busy,
+      status,
+      error,
+      stats,
+      mp4Url,
+      slug: slugDaUrl(),
+    };
+  }, [busy, status, error, stats, mp4Url]);
+
   async function run(full = false) {
+    const slug = slugDaUrl();
     setBusy(true);
     setError(null);
     setMp4Url(null);
@@ -28,13 +47,13 @@ export default function PocExportPage() {
       if (!check.supported) throw new Error(check.reason);
 
       setStatus("Carregando projeto e voz...");
-      const res = await fetch(`/api/projects/${SLUG}`);
+      const res = await fetch(`/api/projects/${slug}?t=${Date.now()}`, { cache: "no-store" });
       if (!res.ok) throw new Error("Projeto não encontrado.");
       const { project } = (await res.json()) as { project: ProjectData };
       if (!project.storyboard) throw new Error("Projeto sem storyboard.");
 
       let voice: ArrayBuffer | null = null;
-      const voiceRes = await fetch(`/api/projects/${SLUG}/media/voz.wav`);
+      const voiceRes = await fetch(`/api/projects/${slug}/media/voz.wav?t=${Date.now()}`, { cache: "no-store" });
       if (voiceRes.ok) voice = await voiceRes.arrayBuffer();
 
       setStatus("Mixando áudio e preparando o motor...");

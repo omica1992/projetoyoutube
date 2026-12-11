@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   createSignedUploadUrl,
   getProject,
+  getStorageMode,
   isAllowedMedia,
-  isSupabaseStorage,
 } from "@/lib/storage";
 
 export const runtime = "nodejs";
@@ -25,7 +25,7 @@ export async function POST(
       return NextResponse.json({ error: "Arquivo de mídia inválido." }, { status: 400 });
     }
 
-    if (!isSupabaseStorage()) {
+    if (getStorageMode() === "local") {
       return NextResponse.json({
         mode: "local",
         url: `/api/projects/${project.slug}/media/${file}`,
@@ -33,7 +33,7 @@ export async function POST(
     }
 
     const signed = await createSignedUploadUrl(project.slug, file);
-    return NextResponse.json({ mode: "supabase", ...signed });
+    return NextResponse.json({ mode: getStorageMode(), ...signed });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Falha ao preparar upload." },

@@ -1,15 +1,52 @@
 import fs from "fs/promises";
 import path from "path";
+import crypto from "crypto";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { ProjectData } from "./vocabulary";
 
 const DATA_ROOT = path.join(process.cwd(), ".data", "projects");
 const BUCKET = "studio-media";
 
-export function getStorageMode(): "supabase" | "local" {
+const mediaServer = () => (process.env.MEDIA_SERVER_URL || "").replace(/\/+$/, "");
+const mediaSecret = () => process.env.MEDIA_SECRET || "";
+
+export function getStorageMode(): "supabase" | "server" | "local" {
+  if (mediaServer() && mediaSecret()) return "server";
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   return url && key ? "supabase" : "local";
+}
+
+function tokenFor(relPath: string): string {
+  const exp = Date.now() + 15 * 60 * 1000;
+  const sig = crypto
+    .createHmac("sha256", mediaSecret())
+    .update(`${relPath}/${exp}`)
+    .digest("base64url");
+  return `${exp}.${sig}`;
+}
+
+/** Sobe um arquivo direto para o disco do servidor (vídeo, voz, GLB...). */
+export async function uploadServerFile(
+  slug: string,
+  relPath: string,
+  data: Buffer,
+  contentType: string
+): Promise<string> {
+  const base = mediaServer();
+  if (!base) throw new Error("MEDIA_SERVER_URL não configurado.");
+  const safe = sanitizeSlug(slug);
+  const full = `${safe}/${relPath.replace(/^\/+/, "")}`;
+  const res = await fetch(`${base}/media/${full}`, {
+    method: "PUT",
+    headers: { "Content-Type": contentType, "X-Media-Token": tokenFor(full) },
+    body: new Uint8Array(data),
+  });
+  if (!res.ok) {
+    const txt = await res.text().catch(() => "");
+    throw new Error(`Upload no servidor falhou (${res.status}): ${txt.slice(0, 160)}`);
+  }
+  return `${base}/media/${full}`;
 }
 
 function getSupabaseAdmin(): SupabaseClient | null {
@@ -21,9 +58,9 @@ function getSupabaseAdmin(): SupabaseClient | null {
 
 /** Em produção o disco é somente leitura: falha cedo e com mensagem clara. */
 function assertPersistentStorage(): void {
-  if (process.env.VERCEL && !getSupabaseAdmin()) {
+  if (process.env.VERCEL && !getSupabaseAdmin() && !isServerStorage()) {
     throw new Error(
-      "Supabase não configurado: em produção, defina NEXT_PUBLIC_SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY."
+      "Storage não configurado: defina MEDIA_SERVER_URL/MEDIA_SECRET ou as chaves do Supabase."
     );
   }
 }
@@ -316,15 +353,23 @@ export function isSupabaseStorage(): boolean {
   return getStorageMode() === "supabase";
 }
 
+export function isServerStorage(): boolean {
+  return getStorageMode() === "server";
+}
+
 /** URL assinada para o browser enviar o arquivo direto ao Supabase (sem passar pela Vercel). */
 export async function createSignedUploadUrl(
   slug: string,
   fileName: string
 ): Promise<{ signedUrl: string; token: string; path: string }> {
   if (!ALLOWED_MEDIA.has(fileName)) throw new Error("Arquivo de mídia inválido.");
+  const safe = sanitizeSlug(slug);
+  if (isServerStorage()) {
+    const full = `${safe}/${fileName}`;
+    return { signedUrl: `${mediaServer()}/media/${full}`, token: tokenFor(full), path: full };
+  }
   const sb = getSupabaseAdmin();
   if (!sb) throw new Error("Supabase não configurado.");
-  const safe = sanitizeSlug(slug);
   const path = `${safe}/${fileName}`;
   const { data, error } = await sb.storage.from(BUCKET).createSignedUploadUrl(path, {
     upsert: true,
@@ -342,9 +387,10 @@ export async function createSignedMediaUrl(
   expiresIn = 3600
 ): Promise<string | null> {
   if (!ALLOWED_MEDIA.has(fileName)) return null;
+  const safe = sanitizeSlug(slug);
+  if (isServerStorage()) return `${mediaServer()}/media/${safe}/${fileName}`;
   const sb = getSupabaseAdmin();
   if (!sb) return null;
-  const safe = sanitizeSlug(slug);
   const { data, error } = await sb.storage.from(BUCKET).createSignedUrl(`${safe}/${fileName}`, expiresIn);
   if (error || !data) return null;
   return data.signedUrl;
@@ -356,6 +402,10 @@ export async function saveMedia(slug: string, fileName: string, data: Buffer, co
     throw new Error("Arquivo de mídia inválido.");
   }
   const safe = sanitizeSlug(slug);
+  if (isServerStorage()) {
+    await uploadServerFile(slug, fileName, data, contentType);
+    return;
+  }
   const sb = getSupabaseAdmin();
   if (sb) {
     const storagePath = `${safe}/${fileName}`;
@@ -376,6 +426,11 @@ export async function saveMedia(slug: string, fileName: string, data: Buffer, co
 export async function readMedia(slug: string, fileName: string): Promise<Buffer | null> {
   if (!ALLOWED_MEDIA.has(fileName)) return null;
   const safe = sanitizeSlug(slug);
+  if (isServerStorage()) {
+    const r = await fetch(`${mediaServer()}/media/${safe}/${fileName}`).catch(() => null);
+    if (r?.ok) return Buffer.from(await r.arrayBuffer());
+    return null;
+  }
   const sb = getSupabaseAdmin();
   if (sb) {
     const { data, error } = await sb.storage.from(BUCKET).download(`${safe}/${fileName}`);

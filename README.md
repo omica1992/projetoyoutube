@@ -40,6 +40,18 @@ Inspecione o acervo sem gerar vídeo:
 GET /api/props/catalogo?q=carro&glb=1
 ```
 
+## Mídia no servidor
+
+Vídeo, narração, checagem e GLBs ficam no **VPS** (`/root/estudio-3d/media`),
+servidos por HTTPS em `https://187-127-29-100.sslip.io/media/<slug>/...`.
+O Supabase guarda só os projetos (JSON). Isso remove o limite de 50 MB do
+bucket e deixa o vídeo com URL estável. Upload é direto do navegador para o
+VPS com token HMAC; o worker grava a voz e o vídeo direto no disco.
+
+- Arquitetura e operação: [`docs/MIDIA-SERVIDOR.md`](docs/MIDIA-SERVIDOR.md)
+- Variáveis: `MEDIA_SERVER_URL`, `MEDIA_SECRET` (Vercel) e
+  `MEDIA_DIR`, `MEDIA_PUBLIC_URL` (worker).
+
 ## Motor de render (`engine/`)
 
 Os personagens são rigados com `stickrig.js` (cabeça branca chapada, corpo em pera, membros noodle e mãos em luva). A luz e o acabamento usam ACES, bloom, DOF e SMAA (`post.js`). O roteiro do projeto vira `script.json` e cada fala tem elenco, humor e enquadramento próprios (`scene.js`).
