@@ -161,7 +161,15 @@ if (PROPS.length) {
       const alvo = Number(p.altura || p.escala || 1.6);
       obj.scale.setScalar(alvo / h);
       obj.updateMatrixWorld(true);
-      const b2 = new THREE.Box3().setFromObject(obj);
+      let b2 = new THREE.Box3().setFromObject(obj);
+      // veículo muito largo (trator com rodão) engole o quadro vertical: limita
+      // a largura e mantém a proporção do modelo, em vez de estourar a tela
+      const larg = b2.max.x - b2.min.x, maxLarg = alvo > 2 ? 3.35 : 2.3;
+      if (larg > maxLarg) {
+        obj.scale.multiplyScalar(maxLarg / larg);
+        obj.updateMatrixWorld(true);
+        b2 = new THREE.Box3().setFromObject(obj);
+      }
       const c = b2.getCenter(new THREE.Vector3());
       const idx = Math.max(0, LUGARES.findIndex((l) => l.id === p.lugar));
       const pos = [...(ONDE_PROP[p.onde] || ONDE_PROP.fundo)];
@@ -180,7 +188,12 @@ if (PROPS.length) {
         pos[0] = 2.1;
         pos[2] = -3.9;
       }
-      obj.position.set(pos[0] - c.x + (Number(p.dx) || 0), -b2.min.y + (pos[1] || 0), pos[2] - c.z + (Number(p.dz) || 0));
+      // posiciona pelo centro/altura medidos, preservando o offset interno do GLB
+      obj.position.set(
+        obj.position.x + pos[0] - c.x + (Number(p.dx) || 0),
+        obj.position.y - b2.min.y + (pos[1] || 0),
+        obj.position.z + pos[2] - c.z + (Number(p.dz) || 0)
+      );
       obj.traverse((m) => {
         if (!m.isMesh) return;
         m.castShadow = true; m.receiveShadow = true;
@@ -197,7 +210,14 @@ if (PROPS.length) {
       });
       const set = SETS[idx] || SETS[0];
       (set && set.grupo ? set.grupo : scene).add(obj);
-      PROPS_OBJS.push({ nome: p.nome || p.glbUrl, obj, onde: p.onde, lugar: p.lugar, cx: c.x, cz: c.z });
+      obj.updateMatrixWorld(true);
+      const b3 = new THREE.Box3().setFromObject(obj);
+      PROPS_OBJS.push({
+        nome: p.nome || p.glbUrl, obj, onde: p.onde, lugar: p.lugar, local: idx, cx: c.x, cz: c.z,
+        bb: { min: b3.min.clone(), max: b3.max.clone() },
+        base: new THREE.Vector3(obj.position.x, obj.position.y, obj.position.z),
+        alto: alvo,
+      });
       window.PROPS_OK++;
       console.log('prop ok:', p.nome || p.glbUrl, alvo + 'm');
     } catch (e) {
@@ -207,11 +227,11 @@ if (PROPS.length) {
 }
 
 // diagnóstico: onde o prop caiu na tela (NDC -1..1) no último quadro renderizado
-window.propDebug = () => PROPS_OBJS.map(({ nome, obj }) => {
+window.propDebug = () => PROPS_OBJS.map(({ nome, obj, bb, alto, base }) => {
   const v = new THREE.Vector3();
   obj.getWorldPosition(v);
   v.project(camera);
-  return { nome, ndc: [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)], pos: [+obj.position.x.toFixed(2), +obj.position.y.toFixed(2), +obj.position.z.toFixed(2)] };
+  return { nome, alto, ndc: [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)], pos: [+obj.position.x.toFixed(2), +obj.position.y.toFixed(2), +obj.position.z.toFixed(2)], base: base ? [+base.x.toFixed(2), +base.y.toFixed(2), +base.z.toFixed(2)] : null, bb: bb ? [[+bb.min.x.toFixed(2), +bb.min.y.toFixed(2), +bb.min.z.toFixed(2)], [+bb.max.x.toFixed(2), +bb.max.y.toFixed(2), +bb.max.z.toFixed(2)]] : null };
 });
 
 // ---------- elenco 3D (stickrig) ----------
@@ -219,7 +239,7 @@ window.propDebug = () => PROPS_OBJS.map(({ nome, obj }) => {
 // de verdade (Xbot + cabeça branca), mantendo cenário, props e legendas.
 const SR = await makeStickRig(scene, './assets/rigs/Xbot.glb');
 SR.setInkRes(W, H);
-const BASE_RIG = { headCol: '#fbf7ef', headR: 0.3, bodyW: 0.82, headInk: 0, headInkClean: false, headBasic: true, capBack: true, inkPx: 0, headLift: 0.78, headFwd: 0.55, flatHead: true, bodyInk: 0, headShape: 'rround', roundBottom: true, limbK: 0.6, head: 'ball', face: () => {}, rick: true, shoe: '#111', sole: '#111', armCol: '#3a2418', legCol: '#2b2230', shoeCol: '#3a2b26', flatCloth: true, noodle: true, mitten: true };
+const BASE_RIG = { headCol: '#fbf7ef', headR: 0.3, bodyW: 0.82, headInk: 0, headInkClean: false, headBasic: true, capBack: true, inkPx: 0, headLift: 0.78, headFwd: 0.55, flatHead: true, bodyInk: 0, headShape: 'rround', roundBottom: true, limbK: 0.6, head: 'ball', face: () => {}, rick: true, shoe: '#f3efe6', sole: '#20202a', armCol: '#3a2418', legCol: '#2b2230', shoeCol: '#f3efe6', flatCloth: true, noodle: true, mitten: true };
 
 // O stickrig já traz guarda-roupa (terno, jaleco, avental, chapéus, óculos,
 // barba) e 7 clipes Mixamo. Mapeamos a ficha do storyboard para esse acervo
@@ -291,7 +311,7 @@ const FACES = {
   grin: g => { dots(g); brows(g, -0.2, -125); mSmile(g, 85, 190, 0.6); },
   sad: g => { lidEyes(g); brows(g, 0.7, -80); mFrown(g, 55, 225); },
 };
-const FACE_MAP = { neutro: 'calm', serio: 'serious', sorrindo: 'grin', feliz: 'grin', rindo: 'laugh', bravo: 'shout', triste: 'sad', assustado: 'pale', surpreso: 'wide', pensativo: 'listen', orgulhoso: 'smug', nervoso: 'pale', debochado: 'smug', teimoso: 'serious', desconfiado: 'squint', dormindo: 'flat', aliviado: 'calm', tonto: 'pale' };
+const FACE_MAP = { neutro: 'calm', neutral: 'calm', serio: 'serious', stern: 'serious', sorrindo: 'grin', feliz: 'grin', rindo: 'laugh', laugh: 'laugh', bravo: 'shout', angry: 'shout', triste: 'sad', sad: 'sad', assustado: 'pale', scared: 'pale', surpreso: 'wide', shock: 'wide', pensativo: 'listen', think: 'listen', orgulhoso: 'smug', proud: 'smug', nervoso: 'pale', pained: 'squint', debochado: 'smug', teimoso: 'serious', stubborn: 'serious', desconfiado: 'squint', dormindo: 'flat', snore: 'flat', dazed: 'flat', aliviado: 'calm', relief_open: 'grin', tonto: 'pale' };
 function rosto(expr, boca) {
   const e = String(expr || 'neutro');
   const nome = boca ? (e === 'bravo' || e === 'gritar' ? 'shout' : 'talk') : FACE_MAP[e] || 'calm';
@@ -300,18 +320,22 @@ function rosto(expr, boca) {
 
 // ---------- objetos na mão (3D) ----------
 const toonMat = (c) => new THREE.MeshToonMaterial({ color: c });
+const propMat = (c) => new THREE.MeshBasicMaterial({ color: c });
+const propInk = (geo) => new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#171016', side: THREE.BackSide }));
 function criarObjetoMao(id) {
   const g = new THREE.Group();
   const add = (geo, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
-    const m = new THREE.Mesh(geo, toonMat(color));
-    m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; g.add(m); return m;
+    const m = new THREE.Mesh(geo, propMat(color));
+    m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true;
+    const o = propInk(geo); o.scale.setScalar(1.14); m.add(o);
+    g.add(m); return m;
   };
   const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
   const cyl = (a, b, h) => new THREE.CylinderGeometry(a, b, h, 12);
   const sph = (r) => new THREE.SphereGeometry(r, 14, 10);
   if (id === 'colher') {
-    add(cyl(0.008, 0.008, 0.16), '#c7ccd4', 0, 0.08, 0);
-    const s = add(sph(0.035), '#dfe3e8', 0, 0.17, 0); s.scale.set(1, 0.35, 0.7);
+    add(cyl(0.009, 0.009, 0.22), '#c7ccd4', 0, 0.11, 0);
+    const s = add(sph(0.05), '#e8ecf1', 0, 0.235, 0); s.scale.set(1, 0.32, 0.68);
   } else if (id === 'faca') {
     add(box(0.018, 0.02, 0.12), '#8b5a2b', 0, 0.06, 0);
     add(box(0.012, 0.03, 0.14), '#cfd4da', 0, 0.06, 0.12);
@@ -337,22 +361,27 @@ function criarObjetoMao(id) {
   } else {
     add(box(0.05, 0.05, 0.05), '#f59e0b', 0, 0.03, 0);
   }
-  g.position.set(0, 0.07, 0.07);
-  g.rotation.set(-0.9, 0, 0.2);
-  g.scale.setScalar(1.25);
+  g.position.set(0, 0.03, 0.06);
+  g.rotation.set(-1.57, 0, 0);
+  g.scale.setScalar(1.0);
   return g;
 }
-function equiparMao(rig, id) {
+function equiparMao(rig, id, lado = 'Right') {
   if (!rig._mao) rig._mao = {};
-  if (!rig._mao[id]) {
-    const hand = rig.bone('RightHand') || rig.bone('LeftHand');
+  const chave = id + '|' + lado;
+  if (!rig._mao[chave]) {
+    const hand = rig.bone(lado + 'Hand') || rig.bone('RightHand') || rig.bone('LeftHand');
     if (!hand) return null;
     const g = criarObjetoMao(id);
     hand.add(g);
-    rig._mao[id] = g;
+    // os ossos do Xbot são escalados em centímetros (~0.01): sem compensar, o
+    // objeto na mão fica 100x menor e some dentro do boneco
+    const hs = hand.getWorldScale(new THREE.Vector3()).x || 1;
+    g.scale.setScalar(1.0 / hs);
+    rig._mao[chave] = g;
   }
-  for (const k in rig._mao) rig._mao[k].visible = k === id;
-  return rig._mao[id];
+  for (const k in rig._mao) rig._mao[k].visible = k === chave;
+  return rig._mao[chave];
 }
 
 // ---------- fumaça do motor (quando o trator treme) ----------
@@ -363,78 +392,310 @@ for (let i = 0; i < 7; i++) {
   s.visible = false; scene.add(s); SMOKE.push(s);
 }
 
+// ---------- encenação 3D: onde o prop fica, para onde o ator olha ----------
+// O erro da versão anterior era colar o trator atrás do ator em todo plano: o
+// boneco ficava "na frente do trator", parado, enquanto a narração listava ações.
+// Agora o prop tem um lugar de verdade no cenário: longe nos planos de conversa,
+// colado no ator só quando ele realmente trabalha nele.
+const INTERAGE = new Set(['limpar', 'bater', 'despejar', 'girar', 'apertar', 'consertar', 'pintar', 'cozinhar', 'construir']);
+const SEQ = {
+  limpar: ['limpar', 'bater'],
+  despejar: ['despejar', 'girar'],
+  bater: ['bater'],
+  girar: ['girar'],
+  apertar: ['bater'],
+  consertar: ['bater', 'girar'],
+};
+const PLANO3D = { idFoco: null, modo: 'livre', dx: 0, dz: 0, yaw: null, look: null, cam: null, prop: null, ancora: null, acao: '' };
+const DIR = (SB && SB.direcao) || null;
+const beatAt = (id, f) => {
+  if (!DIR || !Array.isArray(DIR.batidas)) return null;
+  const t = f / 30;
+  return DIR.batidas.find((b) => b.ator === id && t >= (b.de ?? 0) && t < (b.ate ?? 1e9)) || null;
+};
+
+function planejar3D(atores, S, f) {
+  const ids = ((S.quem && S.quem.length ? S.quem : (SB.elenco || []).map((a) => a.id)) || []).filter((id) => RIGS[id]);
+  const principais = atores.filter((a) => !a.peq && (a.order || 2) < 5);
+  const idFoco = ids.find((id) => id === S.foco) || ids[0] || null;
+  const aFoco = principais[0] || null;
+  const acaoTxt = (S.acoes && idFoco && S.acoes[idFoco]) || (S.foco === idFoco ? S.acao : '') || '';
+  let acao = String(typeof acaoTxt === 'object' && acaoTxt ? acaoTxt.acao : acaoTxt);
+  const beatFoco = idFoco ? beatAt(idFoco, f) : null;
+  if (beatFoco && beatFoco.acao) acao = String(beatFoco.acao);
+  const hero = PROPS_OBJS.find((p) => (p.local || 0) === (S.local || 0)) || null;
+  const enq = S.enquadramento || 'medio';
+  const trabalhando = !!(hero && INTERAGE.has(acao));
+  const reagindo = !!(hero && ['tremer', 'surpreso', 'assustar'].includes(acao));
+  const detalheProp = hero && ['detalhe', 'macro'].includes(enq) && (!idFoco || !RIGS[idFoco] || S.foco === 'trator1');
+  PLANO3D.idFoco = idFoco; PLANO3D.acao = acao; PLANO3D.modo = trabalhando ? 'trabalho' : reagindo ? 'reagir' : 'livre';
+  PLANO3D.cam = null; PLANO3D.yaw = null; PLANO3D.prop = hero; PLANO3D.ancora = null;
+  const baseX = aFoco ? aFoco.x : 0, baseZ = aFoco ? (aFoco.z || 0) : 0;
+  let dx = 0, dz = 0;
+  if (hero) {
+    // posição de cena do herói: ao lado do ator, nunca atrás dele. Nos planos de
+    // trabalho o trator fica à esquerda do quadro e o ator à direita, de frente
+    // para a câmera, alcançando o motor.
+    const lado = trabalhando ? -1 : (S.i % 3 === 1 ? -1 : 1);
+    const px = (trabalhando ? 1.70 : 2.15) * lado;
+    const pz = trabalhando ? -2.30 : -4.15;
+    const rot = (lado > 0 ? -1 : 1) * (trabalhando ? 0.30 : 0.22);
+    hero.obj.position.set(px, hero.obj.position.y, pz);
+    hero.obj.rotation.set(0, rot, 0);
+    hero.obj.updateMatrixWorld(true);
+    PLANO3D.prop = { obj: hero.obj, x: px, z: pz, rot, bb: hero.bb };
+    if (trabalhando) {
+      const pxA = px - lado * 1.65, pzA = pz + 2.30;
+      dx = pxA - baseX; dz = pzA - baseZ;
+      const alvo = new THREE.Vector3(px - lado * 0.55, 0, pz + 1.1);
+      PLANO3D.yaw = Math.atan2(alvo.x - pxA, alvo.z - pzA);
+      PLANO3D.ancora = {
+        trabalho: new THREE.Vector3(px - lado * 1.45, 1.12, pz + 1.78),
+        alto: new THREE.Vector3(px - lado * 1.30, 1.64, pz + 1.62),
+        baixo: new THREE.Vector3(px - lado * 1.52, 0.92, pz + 1.95),
+      };
+      PLANO3D.look = [ (pxA + px) / 2, 1.30, (pzA + pz) / 2 ];
+      // câmera de trabalho: 3/4 do lado do trator, para o braço que trabalha
+      // ficar na frente do corpo e o prop não tapar o gesto
+      PLANO3D.cam = { pos: [pxA + lado * 1.30, 1.68, pzA + 4.6], look: [ pxA - 0.55, 1.18, (pzA + pz) / 2 ], fov: 44 };
+      if (enq === 'detalhe' || enq === 'macro') {
+        // câmera de detalhe do trabalho: fica à frente e ao lado do prop, nunca
+        // no meio do corpo do ator
+        const a = PLANO3D.ancora.trabalho;
+        const camX = a.x + (px < a.x ? -0.9 : 0.9);
+        PLANO3D.cam = { pos: [camX, a.y + 0.55, a.z + 1.9], look: [a.x, a.y, a.z], fov: 34 };
+      }
+    } else {
+      const fechado = ['close', 'macro', 'detalhe'].includes(enq);
+      const movendo = ['andar', 'correr', 'entrar', 'sair'].includes(acao);
+      dx = fechado || movendo ? (lado > 0 ? -0.10 : 0.10) : (lado > 0 ? -0.42 : 0.42);
+      PLANO3D.yaw = Math.atan2(px - baseX, pz - baseZ);
+      PLANO3D.look = (fechado || movendo) ? null : [ (baseX + px) / 2 * 0.9, 1.45, (baseZ + pz) / 2 * 0.55 ];
+    }
+  } else {
+    PLANO3D.prop = null;
+    PLANO3D.look = null;
+  }
+  if (!detalheProp && hero && !trabalhando) { dx = Math.max(-0.5, Math.min(0.5, dx)); }
+  PLANO3D.dx = dx; PLANO3D.dz = dz;
+}
+
+// ---------- pés no chão + corpo inteiro ----------
+const _fwd = new THREE.Vector3(), _right = new THREE.Vector3(), _pé = new THREE.Vector3();
+function pesNoChao(rig, fwd, right, fase, andando, desloc) {
+  const s = rig.root.scale.x;
+  const passada = andando ? 0.17 : 0;
+  const passo = (sd, ph) => {
+    const ang = ph * Math.PI * 2;
+    const bal = Math.sin(ang) * passada;
+    const sobe = andando ? Math.max(0, Math.sin(ang)) * 0.10 : 0;
+    _pé.set(rig.root.position.x, rig.root.position.y, rig.root.position.z);
+    _pé.addScaledVector(right, (sd === 'Left' ? 1 : -1) * 0.135 * s);
+    _pé.addScaledVector(fwd, (desloc || 0) + bal + (andando ? 0 : (sd === 'Left' ? 0.075 : -0.045)));
+    _pé.y += (0.075 + sobe) * s;
+    const hint = _pé.clone().add(new THREE.Vector3(0, 0.45, 0)).addScaledVector(fwd, 0.55);
+    SR.limb(rig, sd + 'UpLeg', sd + 'Leg', sd + 'Foot', _pé, hint);
+  };
+  passo('Left', fase);
+  passo('Right', fase + 0.5);
+}
+function maoNoAlvo(rig, sd, alvo, esq) {
+  const dir = esq ? -1 : 1;
+  const hint = alvo.clone().add(new THREE.Vector3(0, -0.45, 0)).addScaledVector(_right, dir * 0.55);
+  SR.limb(rig, sd + 'Arm', sd + 'ForeArm', sd + 'Hand', alvo, hint);
+}
+function inclinar(rig, fwd, right, ang, desce) {
+  const hips = rig.bone('Hips'); if (!hips) return;
+  if (desce) {
+    rig.root.updateMatrixWorld(true);
+    const hp = hips.getWorldPosition(new THREE.Vector3());
+    hp.y -= desce;
+    hips.position.copy(hips.parent.worldToLocal(hp));
+    hips.updateMatrixWorld(true);
+  }
+  if (ang) {
+    SR.rotWorld(hips, right, ang);
+    for (const n of ['Neck', 'Head']) { const b = rig.bone(n); if (b) SR.rotWorld(b, right, -ang * 0.55); }
+    rig.root.updateMatrixWorld(true);
+  }
+}
+
 const atores3D = (lista, camera, f, S) => {
   const ids = ((S.quem && S.quem.length ? S.quem : (SB.elenco || []).map((a) => a.id)) || []).filter((id) => RIGS[id]);
   const principais = lista.filter((a) => !a.peq && (a.order || 2) < 5);
+  const t = f / 30;
+  const P = PLANO3D;
   principais.forEach((a, i) => {
     const id = ids[i]; const rig = RIGS[id]; if (!rig) return;
     const { root } = rig;
     root.visible = true;
     if (root.parent !== SET.grupo) SET.grupo.add(root);
-    root.position.set(a.x, a.y || 0, a.z);
-    root.scale.setScalar((a.s || 1) * 1.22 * (rig.crianca ? 0.82 : 1));
-    root.rotation.set(0, Math.atan2(camera.position.x - a.x, camera.position.z - a.z), 0);
-    root.rotation.z = a.roll || 0;
+    const s0 = (a.s || 1) * 1.08 * (rig.crianca ? 0.82 : 1);
+    root.scale.setScalar(s0);
     let o = null; try { o = JSON.parse(a.key)[1]; } catch {}
-    const q = new THREE.Quaternion(); root.getWorldQuaternion(q);
-    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
-    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
-    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
-    const clip = o && o.andar > 1.6 ? 'run' : o && (o.andar || o.entrar || o.sair) ? 'walk' : o && o.expr === 'triste' ? 'sad_pose' : 'idle';
-    const acao = (S.acoes && S.acoes[id]) || (S.foco === id ? S.acao : '') || '';
-    const t = f / 30;
+    o = o || {};
+    const acaoTxt = (S.acoes && S.acoes[id]) || (S.foco === id ? S.acao : '') || '';
+    let acao = String(typeof acaoTxt === 'object' && acaoTxt ? acaoTxt.acao : acaoTxt);
+    const beat = beatAt(id, f);
+    if (beat && beat.acao) acao = String(beat.acao);
+    if (beat && beat.expr) o.expr = beat.expr;
+    if (beat && (beat.prop || beat.mao)) o.prop = beat.prop || beat.mao;
+    const foco = id === P.idFoco;
+    const modo = foco ? P.modo : 'livre';
+    const andando = ['andar', 'correr', 'entrar', 'sair'].includes(acao) || (o && o.step > 0);
+    let px = (a.x || 0) + (foco ? P.dx : P.dx * 0.85);
+    let pz = (a.z || 0) + (foco ? P.dz : P.dz * 0.85);
+    if (beat && Array.isArray(beat.pos)) { px = beat.pos[0]; pz = beat.pos[1]; }
+    let by = a.y || 0;
+    if (acao === 'comemorar') by += 0.16 * Math.abs(Math.sin(f * 0.28));
+    if (acao === 'rir') by += 0.025 * Math.abs(Math.sin(f * 0.5));
+    root.rotation.order = 'YXZ';
+    root.position.set(px, by, pz);
+    const yawCam = Math.atan2(camera.position.x - px, camera.position.z - pz);
+    let yaw = yawCam;
+    if (foco && P.yaw != null) {
+      // vira na direção do prop, mas nunca de costas para a câmera: o rosto e o
+      // gesto precisam aparecer (limite de ~55° nos planos de trabalho)
+      let dy = ((P.yaw - yawCam + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      const lim = P.modo === 'trabalho' ? 0.85 : 0.20;
+      dy = Math.max(-lim, Math.min(lim, dy));
+      yaw = yawCam + dy;
+    }
+    if (beat && beat.yaw != null) yaw = Number(beat.yaw);
+    root.rotation.set(0, yaw, 0);
+    root.updateMatrixWorld(true);
+    _fwd.set(Math.sin(yaw), 0, Math.cos(yaw));
+    _right.set(Math.cos(yaw), 0, -Math.sin(yaw));
+    const clip = andando ? (acao === 'correr' || (o && o.andar > 1.6) ? 'run' : 'walk') : (o && o.expr === 'triste' ? 'sad_pose' : 'idle');
     SR.clipAt(rig, clip, t + ((a.seed || 0) % 7) * 0.37);
-    if (clip === 'idle') {
-      SR.rotWorld(rig.bone('LeftArm'), fwd, 0.5);
-      SR.rotWorld(rig.bone('RightArm'), fwd, -0.5);
-      SR.rotWorld(rig.bone('LeftForeArm'), fwd, -0.3);
-      SR.rotWorld(rig.bone('RightForeArm'), fwd, 0.3);
-      const braco = (lado, tipo) => {
-        if (!tipo || tipo === 'hang') return;
-        const arm = rig.bone(lado + 'Arm'), fore = rig.bone(lado + 'ForeArm'), hand = rig.bone(lado + 'Hand');
-        const s = lado === 'Left' ? 1 : -1;
-        const p = new THREE.Vector3(); arm.getWorldPosition(p);
-        const alvo = new THREE.Vector3();
-        const set = (x, y, z) => alvo.set(p.x + x * s, p.y + y, p.z + z);
-        if (tipo === 'up') set(0, 0.9, 0.1);
-        else if (tipo === 'show' || tipo === 'point') set(0, 0.45, 1.0);
-        else if (tipo === 'hold') set(0, -0.1, 0.9);
-        else if (tipo === 'despejar') set(0, -0.05, 0.95);
-        else if (tipo === 'hip') set(0.25, -0.65, 0.2);
-        else if (tipo === 'cross') set(-0.45, 0.0, 0.5);
-        else if (tipo === 'mexer') set(0.35 * Math.sin(t * 9), -0.2, 0.95);
-        else if (tipo === 'martelo') set(0, 0.1 + 0.35 * Math.sin(t * 10), 0.85);
-        else if (tipo === 'volante') set(0.2 * Math.sin(t * 12), 0.0, 0.9);
-        else if (tipo === 'wave') set(0, 1.0, 0.2);
-        else if (tipo === 'cheek') set(0.35, 0.6, 0.3);
-        else if (tipo === 'chin') set(0.1, 0.45, 0.35);
-        else if (tipo === 'temple') set(0.3, 0.8, 0.2);
-        else if (tipo === 'face') set(0.2, 0.7, 0.35);
-        else if (tipo === 'belly') set(0.15, 0.1, 0.4);
-        else return;
-        SR.aim(arm, fore, alvo);
-        SR.aim(fore, hand, alvo);
-      };
-      braco('Left', o && o.L);
-      braco('Right', o && o.R);
+    root.updateMatrixWorld(true);
+    // braços abertos o bastante para sair da silhueta da pêra (senão somem no corpo)
+    if (!andando) {
+      const ab = modo === 'trabalho' ? 0.30 : 0.52;
+      SR.rotWorld(rig.bone('LeftArm'), _fwd, ab);
+      SR.rotWorld(rig.bone('RightArm'), _fwd, -ab);
+      root.updateMatrixWorld(true);
+    } else {
+      // o clipe de caminhada abre demais os braços; recolhe para o corpo
+      SR.rotWorld(rig.bone('LeftArm'), _fwd, -0.16);
+      SR.rotWorld(rig.bone('RightArm'), _fwd, 0.16);
+      root.updateMatrixWorld(true);
     }
 
-    const propId = (o && o.prop) || (S.objetos && S.objetos[id]) || null;
+    const fase = andando ? (o && o.step > 0 ? o.step : ((f / 20) % 1)) : 0;
+    const ancora = P.ancora || {};
+    let desce = 0, incl = 0;
+    if (modo === 'trabalho') { desce = 0.16; incl = 0.34; }
+    if (modo === 'reagir') { incl = -0.15; }
+    if (acao === 'rir') incl = -0.10;
+    if (acao === 'comemorar') incl = -0.04;
+    inclinar(rig, _fwd, _right, incl, desce);
+
+    // braços: gesto de verdade (IK até um ponto no espaço), sem T-pose
+    const ombro = (sd) => { const v = new THREE.Vector3(); rig.bone(sd + 'Arm').getWorldPosition(v); return v; };
+    const peito = new THREE.Vector3(); rig.bone('Spine2').getWorldPosition(peito);
+    const alvoPeito = (dx, dy, dz) => peito.clone().addScaledVector(_fwd, dz).addScaledVector(_right, dx).add(new THREE.Vector3(0, dy, 0));
+    const seq = (SEQ[acao] || [acao]);
+    const progresso = Math.min(1, Math.max(0, (f - (S.a || 0)) / Math.max(1, (S.b || f) - (S.a || 0))));
+    const sub = modo === 'trabalho' && seq.length > 1 ? seq[Math.min(seq.length - 1, Math.floor(progresso * seq.length))] : acao;
+    const esforco = acao === 'bater' || sub === 'bater' ? 'pained' : acao === 'girar' || sub === 'girar' ? 'pained' : 'think';
+    if (modo === 'trabalho') {
+      // alvo do gesto: ao lado do corpo, na direção do trator e um pouco à
+      // frente do torso, para o braço aparecer fora da silhueta
+      const dCam = new THREE.Vector3(camera.position.x - px, 0, camera.position.z - pz).normalize();
+      const dirTela = new THREE.Vector3(dCam.z, 0, -dCam.x);
+      const ladoProp = Math.sign((P.prop ? P.prop.x : 1) - px) || 1;
+      const alvo = (y, lat, fre) => new THREE.Vector3(px, y, pz)
+        .addScaledVector(dirTela, ladoProp * lat)
+        .addScaledVector(dCam, fre);
+      const A = alvo(1.25, 0.62, 0.44), B = alvo(1.10, 0.40, 0.36), C = alvo(1.22, 0.60, 0.42);
+      // a mão que trabalha é a do lado do trator: assim o braço fica na frente
+      // do corpo para a câmera, em vez de sumir atrás da pochete
+      const maoA = ladoProp < 0 ? 'Left' : 'Right';
+      const maoB = maoA === 'Left' ? 'Right' : 'Left';
+      if (sub === 'limpar') {
+        A.x += dirTela.x * Math.sin(t * 7) * 0.22; A.z += dirTela.z * Math.sin(t * 7) * 0.22;
+        A.y += Math.cos(t * 5.5) * 0.06;
+        B.lerp(A, 0.55);
+        maoNoAlvo(rig, maoA, A, maoA === 'Left');
+        maoNoAlvo(rig, maoB, B, maoB === 'Left');
+      } else if (sub === 'bater') {
+        A.y += 0.26 * Math.max(0, Math.sin(t * 11));
+        A.addScaledVector(dCam, 0.06 * Math.max(0, Math.sin(t * 11)));
+        maoNoAlvo(rig, maoA, A, maoA === 'Left');
+        maoNoAlvo(rig, maoB, B, maoB === 'Left');
+      } else if (sub === 'despejar') {
+        C.y += 0.08 + Math.sin(t * 3) * 0.02;
+        maoNoAlvo(rig, maoA, C, maoA === 'Left');
+      } else if (sub === 'girar') {
+        A.y = 1.14 + Math.sin(t * 9) * 0.11;
+        A.addScaledVector(dCam, Math.cos(t * 9) * 0.08);
+        maoNoAlvo(rig, maoA, A, maoA === 'Left');
+      }
+      o && (o.expr = esforco);
+    } else if (modo === 'reagir') {
+      maoNoAlvo(rig, 'Right', alvoPeito(-0.44, 0.44, 0.26), false);
+      maoNoAlvo(rig, 'Left', alvoPeito(0.44, 0.44, 0.26), true);
+      o && (o.expr = 'assustado');
+    } else {
+      const GESTOS = {
+        mostrar: { L: 'hip', R: 'up' }, erguer: { L: 'hip', R: 'up' }, segurar: { L: 'hip', R: 'up' },
+        falar: { L: 'hip', R: 'talk' }, rir: { L: 'belly', R: 'belly' }, comemorar: { L: 'up', R: 'up' },
+        acenar: { L: 'hang', R: 'wave' }, apontar: { L: 'hip', R: 'point' }, surpreso: { L: 'up', R: 'up' },
+        tremer: { L: 'up', R: 'up' }, assustar: { L: 'up', R: 'up' }, bravo: { L: 'hip', R: 'point' },
+        pensar: { L: 'hip', R: 'chin' }, debochar: { L: 'hip', R: 'point' }, dancar: { L: 'up', R: 'hip' },
+      };
+      const g = GESTOS[acao] || { L: o && o.L, R: o && o.R };
+      const gesto = (tipo, sd) => {
+        if (!tipo || tipo === 'hang') return;
+        let p = null;
+        if (tipo === 'up' || tipo === 'wave') p = alvoPeito(sd === 'Left' ? 0.42 : -0.42, 0.48, 0.32);
+        else if (tipo === 'show') p = alvoPeito(sd === 'Left' ? 0.30 : -0.30, 0.32, 0.50);
+        else if (tipo === 'talk') p = alvoPeito(sd === 'Left' ? 0.26 : -0.26, 0.16 + 0.05 * Math.sin(t * 5.2), 0.50);
+        else if (tipo === 'hold') p = alvoPeito(sd === 'Left' ? 0.18 : -0.18, 0.04, 0.44);
+        else if (tipo === 'point') p = alvoPeito(sd === 'Left' ? 0.30 : -0.30, 0.20, 0.58);
+        else if (tipo === 'hip') p = alvoPeito(sd === 'Left' ? 0.44 : -0.44, -0.50, 0.04);
+        else if (tipo === 'cross') p = alvoPeito(sd === 'Left' ? -0.12 : 0.12, 0.10, 0.42);
+        else if (tipo === 'belly') p = alvoPeito(sd === 'Left' ? 0.12 : -0.12, -0.10, 0.40);
+        else if (tipo === 'chin') p = alvoPeito(sd === 'Left' ? 0.08 : -0.08, 0.42, 0.34);
+        else if (tipo === 'cheek') p = alvoPeito(sd === 'Left' ? 0.24 : -0.24, 0.40, 0.28);
+        else if (tipo === 'face') p = alvoPeito(sd === 'Left' ? 0.14 : -0.14, 0.48, 0.32);
+        else if (tipo === 'temple') p = alvoPeito(sd === 'Left' ? 0.22 : -0.22, 0.58, 0.22);
+        else if (tipo === 'mexer') p = alvoPeito(sd === 'Left' ? 0.14 : -0.14, 0.02 + 0.16 * Math.sin(t * 7), 0.52);
+        else if (tipo === 'martelo') p = alvoPeito(sd === 'Left' ? 0.14 : -0.14, 0.18 + 0.28 * Math.sin(t * 9), 0.52);
+        else if (tipo === 'volante') p = alvoPeito(sd === 'Left' ? 0.20 : -0.20, 0.08, 0.52);
+        else if (tipo === 'despejar') p = alvoPeito(sd === 'Left' ? 0.20 : -0.20, 0.34, 0.48);
+        else if (tipo === 'run') p = alvoPeito(sd === 'Left' ? 0.10 : -0.10, 0.05, 0.30 + 0.28 * Math.sin(t * 10 + (sd === 'Left' ? 0 : Math.PI)));
+        if (!p) return;
+        maoNoAlvo(rig, sd, p, sd === 'Left');
+      };
+      gesto(g.L, 'Left'); gesto(g.R, 'Right');
+    }
+    pesNoChao(rig, _fwd, _right, fase, andando, andando ? 0 : (modo === 'trabalho' ? 0.06 : 0));
+    if (acao === 'tremer' || acao === 'surpreso') {
+      root.position.x += Math.sin(f * 2.4) * 0.015;
+      root.rotation.z = Math.sin(f * 3.2) * 0.012;
+    }
+
+    const propId = (modo === 'trabalho' ? ({ limpar: 'pano', bater: 'martelo', despejar: 'garrafa', girar: 'chave', apertar: 'martelo', consertar: 'chave' }[sub] || null) : null) || (o && o.prop) || (S.objetos && S.objetos[id]) || null;
+    const EXPR_ACAO = { mostrar: 'orgulhoso', erguer: 'feliz', segurar: 'pensativo', comemorar: 'feliz', acenar: 'sorrindo', rir: 'rindo', andar: 'feliz', surpreso: 'assustado', tremer: 'assustado', apontar: 'serio', debochar: 'debochado' };
+    if (o && modo !== 'trabalho' && EXPR_ACAO[acao]) o.expr = EXPR_ACAO[acao];
     if (propId) {
-      const g = equiparMao(rig, propId);
-      if (g && acao === 'despejar') g.rotation.z = -0.9 + 0.15 * Math.sin(t * 4);
+      const ladoMao = (modo === 'trabalho' && P.prop && P.prop.x < px) ? 'Left' : 'Right';
+      const g = equiparMao(rig, propId, ladoMao);
+      if (g && (acao === 'despejar' || acao === 'girar')) g.rotation.z = -0.85 + 0.18 * Math.sin(t * 3);
     } else if (rig._mao) {
       for (const k in rig._mao) rig._mao[k].visible = false;
     }
     SR.updateLimbs(rig);
     const TM = window.TEMPOS;
     const fr = TM && TM.frases ? TM.frases[S.frase] : null;
-    const tAgora = f / 30;
-    const falando = !!(fr && fr.palavras && fr.palavras.some((w) => tAgora >= w.s && tAgora < w.e));
-    const chave = `${o && (o.boca || falando) ? 'fala|' : ''}${(o && o.expr) || 'neutro'}`;
+    const falaAcao = ['falar', 'gritar', 'bravo', 'debochar', 'cantar'].includes(acao) || !!(o && o.boca);
+    const falando = !!(falaAcao && fr && fr.palavras && fr.palavras.some((w) => t >= w.s && t < w.e));
+    const chave = `${falaAcao ? 'fala|' : ''}${(o && o.expr) || 'neutro'}|${falando ? 'ab' : 'fc'}`;
     if (rig._rosto !== chave) {
       rig._rosto = chave;
-      const tex = SR.faceTex(rosto((o && o.expr) || 'neutro', !!(o && o.boca) || falando));
+      const tex = SR.faceTex(rosto((o && o.expr) || 'neutro', falando));
       rig.faceMesh.material.map = tex;
       rig.faceMesh.material.needsUpdate = true;
     }
@@ -442,39 +703,28 @@ const atores3D = (lista, camera, f, S) => {
   const ativos = new Set(ids.slice(0, principais.length));
   for (const id in RIGS) if (!ativos.has(id)) RIGS[id].root.visible = false;
 
-  // O objeto principal (o trator, o carro...) acompanha o ator em cena para
-  // não sair do quadro nos planos fechados. Os demais ficam fixos.
-  const prop = PROPS_OBJS[0];
-  if (prop && principais.length) {
-    const alvo = principais.find((a, i) => ids[i] === S.foco) || principais[0];
-    const lado = prop.onde === 'esquerda' ? -0.6 : prop.onde === 'direita' ? 0.6 : 0.3;
-    prop.obj.position.x = alvo.x + lado - (prop.cx || 0);
-    prop.obj.position.z = (alvo.z || 0) - 3.1 - (prop.cz || 0);
-  }
-
   // Motor tremendo/fumegando: o roteiro pede, o prop precisa reagir.
+  const prop = P.prop;
   const efeito = String(S.efeito || '');
   const textoFrase = String((window.TEMPOS && window.TEMPOS.frases && window.TEMPOS.frases[S.frase] || {}).texto || '');
   const tremendo = /fumaca|tremor|tremer/.test(efeito) || /treme|ronca|cospe|fumaca/.test(textoFrase);
   if (prop) {
     if (tremendo) {
-      prop.obj.position.x += Math.sin(f * 2.3) * 0.035;
-      prop.obj.rotation.z = Math.sin(f * 3.1) * 0.012;
+      prop.obj.position.x = prop.x + Math.sin(f * 2.3) * 0.045;
+      prop.obj.rotation.z = Math.sin(f * 3.1) * 0.014;
     } else {
+      prop.obj.position.x = prop.x;
       prop.obj.rotation.z = 0;
     }
   }
+  const escape = prop ? { x: prop.x + (prop.x > 0 ? 0.45 : -0.45), z: prop.z + 0.65 } : null;
   SMOKE.forEach((s, i) => {
     s.visible = !!(tremendo && prop);
     if (!s.visible) return;
-    const u = (((f / 30) * 0.8 + i / 7) % 1 + 1) % 1;
-    s.position.set(
-      prop.obj.position.x + Math.sin(i * 2.1) * 0.15 + u * 0.4,
-      2.35 + u * 1.8,
-      prop.obj.position.z - 0.1 + Math.cos(i * 1.7) * 0.2
-    );
-    s.material.opacity = 0.4 * (1 - u);
-    s.scale.setScalar(0.35 + u * 0.75);
+    const u = ((t * 0.8 + i / 7) % 1 + 1) % 1;
+    s.position.set(escape.x + u * 0.26 + Math.sin(i * 2.1) * 0.08, 1.55 + u * 1.35, escape.z + Math.cos(i * 1.7) * 0.10);
+    s.material.opacity = 0.38 * (1 - u);
+    s.scale.setScalar(0.20 + u * 0.40);
   });
 };
 
@@ -677,20 +927,31 @@ window.renderFrame = (f) => {
   const S = shotAt(f), L = lightFor(S, f);
   usarLugar(S.local || 0);
   const W_ = worldAt(f); SET.anim(f, W_); quadroObst = f; // o cenário do quadro primeiro (o que está visível), depois a câmera confere o caminho
+  const atores = actorsAt(f, T);
+  window.ATORES = atores;
+  planejar3D(atores, S, f);
   const C = camSemObstaculo(f, camAt(f), S);
   // O rig 3D tem profundidade; a câmera do motor 2D ficava colada no ator.
   // Afasta a câmera do alvo e sobe um pouco o olhar para a cabeça não colar no topo.
   C.look[1] += 0.18;
+  // enquadra o par ator + prop: o boneco sai do centro e o trator cabe no quadro
+  if (PLANO3D.look && !PLANO3D.cam) {
+    C.look[0] = C.look[0] * 0.52 + PLANO3D.look[0] * 0.48;
+    C.look[2] = C.look[2] * 0.52 + PLANO3D.look[2] * 0.48;
+  }
+  const largo = ['aberto', 'panorama'].includes(S.enquadramento);
+  if (largo) C.look[1] = Math.max(C.look[1], 1.55);
+  const empurra = PLANO3D.modo === 'trabalho' ? 1.98 : largo ? 1.28 : 1.65;
   C.pos = [
-    C.look[0] + (C.pos[0] - C.look[0]) * 1.75,
-    C.look[1] + (C.pos[1] - C.look[1]) * 1.75,
-    C.look[2] + (C.pos[2] - C.look[2]) * 1.75,
+    C.look[0] + (C.pos[0] - C.look[0]) * empurra,
+    C.look[1] + (C.pos[1] - C.look[1]) * empurra,
+    C.look[2] + (C.pos[2] - C.look[2]) * empurra,
   ];
+  if (PLANO3D.cam) { C.pos = [...PLANO3D.cam.pos]; C.look = [...PLANO3D.cam.look]; C.fov = PLANO3D.cam.fov; }
   applyLight(L, f);
   camera.position.set(...C.pos); camera.up.set(0, 1, 0); camera.lookAt(...C.look); camera.rotateZ(rx(C.roll || 0));
   camera.fov = C.fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   placeSun(L, new THREE.Vector3(...(C.shadowAt || C.look)));
-  const atores = actorsAt(f, T);
   drawActors([...atores, ...fxAt(f, T)], camera);
   atores3D(atores, camera, f, S);
   sky.position.copy(camera.position);

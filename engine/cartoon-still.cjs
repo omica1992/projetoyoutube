@@ -83,7 +83,7 @@ const CHROME = process.env.CHROME ||
   page.on('pageerror', (e) => console.log('PAGE ERROR', e.message));
   page.on('console', (msg) => {
     const t = msg.text();
-    if (msg.type() === 'error' || /prop (ok|falhou)|props:/.test(t)) console.log('console:', t);
+    if (msg.type() === 'error' || /prop (ok|falhou)|props:|BBG|BBPRE/.test(t)) console.log('console:', t);
   });
 
   const storyboard = JSON.parse(fs.readFileSync(SB_FILE, 'utf8'));
@@ -135,9 +135,14 @@ const CHROME = process.env.CHROME ||
   if (flags.rigs) {
     const rigs = await page.evaluate(() => {
       const res = {};
+      res._atores = (window.ATORES || []).map((a) => ({ x: a.x, z: a.z, o: (() => { try { return JSON.parse(a.key)[1]; } catch { return null; } })() }));
       for (const id in window.RIGS || {}) {
         const r = window.RIGS[id];
-        res[id] = { visible: r.root.visible, pos: [r.root.position.x, r.root.position.y, r.root.position.z], scale: r.root.scale.x, bones: {} };
+        res[id] = { visible: r.root.visible, pos: [r.root.position.x, r.root.position.y, r.root.position.z], scale: r.root.scale.x, mao: {}, bones: {} };
+        for (const k in r._mao || {}) {
+          const g = r._mao[k]; const v = g.getWorldPosition(g.position.clone());
+          res[id].mao[k] = { vis: g.visible, p: [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)], n: g.children.length, kids: g.children.map((m) => { const w = m.getWorldPosition(m.position.clone()); return { t: m.type, v: m.visible, l: m.position.toArray().map((n) => +n.toFixed(2)), p: [+w.x.toFixed(2), +w.y.toFixed(2), +w.z.toFixed(2)], geo: m.geometry && m.geometry.type, col: m.material && m.material.color && m.material.color.getHexString() }; }) };
+        }
         for (const b of ["Hips", "LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand", "LeftUpLeg", "LeftLeg", "LeftFoot"]) {
           const bone = r.root.getObjectByName("mixamorig" + b) || r.root.getObjectByName("mixamorig:" + b);
           if (bone) { const v = bone.getWorldPosition(bone.position.clone()); res[id].bones[b] = [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)]; }

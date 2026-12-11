@@ -52,15 +52,24 @@ const quadroDaPalavra = (fi, palavra) => {
   const w = lista.find((x) => x.w.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '').startsWith(alvo));
   return w ? Math.round(w.s * FPS) : null;
 };
-const PLANOS = (SB.planos || []).map((p, i) => ({ ...p, frase: p.frase ?? i, i, local: indiceLugar(p.lugar) }));
+const BASE_PLANOS = (SB.direcao && Array.isArray(SB.direcao.planos) && SB.direcao.planos.length)
+  ? SB.direcao.planos
+  : (SB.planos || []);
+const PLANOS = BASE_PLANOS.map((p, i) => ({ ...p, frase: p.frase ?? i, i, local: indiceLugar(p.lugar) }));
 // fenômeno (tsunami, tornado, chuva de qualquer coisa…) aparece nos planos das frases que falam dele
 for (const e of ELEMENTOS) if (e.tipo === 'fenomeno' && Array.isArray(e.frases)) e.planos = PLANOS.filter((p) => e.frases.includes(p.frase)).map((p) => p.i);
 PLANOS.forEach((p, i) => {
   const F = FR[p.frase] || FR[FR.length - 1];
   const ini = quadroDaPalavra(p.frase, p.palavra);
-  p.a = i === 0 ? 0 : Math.max(0, (ini ?? Math.round(F.s * FPS)) - 3); // a imagem entra 3 quadros antes da fala
+  // direção nova: de/ate em quadros (estações presas à palavra); antigo: pela frase
+  p.a = p.de != null ? Math.max(0, Math.round(Number(p.de))) : (i === 0 ? 0 : Math.max(0, (ini ?? Math.round(F.s * FPS)) - 3));
 });
-PLANOS.forEach((p, i) => { p.b = i < PLANOS.length - 1 ? PLANOS[i + 1].a - 1 : TOTAL - 1; p.id = 'p' + i; });
+PLANOS.forEach((p, i) => {
+  p.b = p.ate != null
+    ? Math.min(TOTAL - 1, Math.round(Number(p.ate)) - 1)
+    : (i < PLANOS.length - 1 ? PLANOS[i + 1].a - 1 : TOTAL - 1);
+  p.id = 'p' + i;
+});
 export const SHOTS = PLANOS;
 
 // ---------- atividades: cada frase mostra literalmente o que diz ----------
