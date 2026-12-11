@@ -1642,14 +1642,45 @@ export function corrigirStoryboard(sb: Storyboard, frases: string[]): Storyboard
     }
   }
 
+  // Mesa solta no cenário só faz sentido se alguma atividade usa bancada.
+  const usaMesa = planos.some((p) =>
+    ["construir", "experimento", "cozinhar", "estudar", "escrever", "digitar"].includes(String(p.atividade))
+  );
+  for (const l of lugares) {
+    const vistos = new Set<string>();
+    l.objetos = (l.objetos || []).filter((o) => {
+      if (vistos.has(o)) {
+        avisos.push(`Lugar "${l.id}": objeto "${o}" repetido removido.`);
+        return false;
+      }
+      vistos.add(o);
+      if (!usaMesa && o === "mesa") return false;
+      return true;
+    });
+  }
+  if (!usaMesa) {
+    for (let i = elementos.length - 1; i >= 0; i--) {
+      if (elementos[i].tipo === "mesa") {
+        avisos.push(`Elemento "mesa" removido: nenhuma atividade usa bancada.`);
+        elementos.splice(i, 1);
+      }
+    }
+    const restantes = new Set(elementos.map((e) => e.id));
+    for (const p of planos) {
+      p.eventos = (p.eventos || []).filter(
+        (ev) => !ev.elemento || restantes.has(ev.elemento) || elementos.some((e) => e.tipo === ev.elemento)
+      );
+    }
+  }
+
   // QA de enquadramento: detalhe/macro em ator corta a cabeça no motor 3D.
   const atoresIds = new Set((sb.elenco || []).map((a) => a.id));
   planos.forEach((p, i) => {
     if (atoresIds.has(p.foco) && (p.enquadramento === "detalhe" || p.enquadramento === "macro")) {
       avisos.push(
-        `Plano ${i + 1}: ${p.enquadramento} no ator "${p.foco}" cortava a cabeça; trocado para close.`
+        `Plano ${i + 1}: ${p.enquadramento} no ator "${p.foco}" cortava a cabeça; trocado para plano médio.`
       );
-      p.enquadramento = "close";
+      p.enquadramento = "medio";
     }
     if (p.atividade === "construir" && ["detalhe", "macro", "close"].includes(p.enquadramento)) {
       avisos.push(

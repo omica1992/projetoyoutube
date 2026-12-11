@@ -53,8 +53,8 @@ export const CATALOGO_OBJETOS: ObjetoCatalogo[] = [
   // ---------- veículos ----------
   { id: "carro", nome: "Carro", palavras: ["carro", "carros", "automovel", "sedan", "car"], categoria: "Cars and road vehicles", consulta: "sedan car", altura: 1.45, onde: "direita" },
   { id: "suv", nome: "SUV", palavras: ["suv", "jipe", "crossover"], categoria: "Cars and road vehicles", consulta: "crossover suv", altura: 1.7, onde: "direita", substitui: ["carro"] },
-  { id: "caminhao", nome: "Caminhonete", palavras: ["caminhonete", "pickup", "picape"], categoria: "Cars and road vehicles", consulta: "pickup truck", altura: 1.9, onde: "direita" },
-  { id: "caminhao-bau", nome: "Caminhão", palavras: ["caminhao", "caminhoes", "truck"], categoria: "Cars and road vehicles", consulta: "box truck", altura: 2.9, onde: "direita" },
+  { id: "caminhao", nome: "Caminhonete", palavras: ["caminhonete", "pickup", "picape"], categoria: "Cars and road vehicles", consulta: "pickup truck", altura: 1.9, onde: "direita", substitui: ["carro"] },
+  { id: "caminhao-bau", nome: "Caminhão", palavras: ["caminhao", "caminhoes", "truck"], categoria: "Cars and road vehicles", consulta: "box truck", altura: 2.9, onde: "direita", substitui: ["carro"] },
   { id: "onibus", nome: "Ônibus", palavras: ["onibus", "bus"], categoria: "Cars and road vehicles", consulta: "city bus", altura: 3.1, onde: "direita" },
   { id: "van", nome: "Van", palavras: ["van", "furgão", "furgao", "kombi"], categoria: "Cars and road vehicles", consulta: "cargo van", altura: 2.2, onde: "direita" },
   { id: "trem", nome: "Trem", palavras: ["trem", "locomotiva", "train", "locomotive"], categoria: "Trains and public transport", consulta: "steam locomotive", altura: 4.2, onde: "longe", giro: 90 },
@@ -118,7 +118,7 @@ export const CATALOGO_OBJETOS: ObjetoCatalogo[] = [
   { id: "dinossauro", nome: "Dinossauro", palavras: ["dinossauro", "t-rex", "tiranossauro", "dinosaur"], categoria: "Dinosaurs and prehistoric animals", consulta: "tyrannosaurus rex", altura: 5, onde: "direita", evitar: "skeleton|skull|fossil|toy|figurine" },
 
   // ---------- máquinas ----------
-  { id: "trator", nome: "Trator", palavras: ["trator", "tratores", "tractor"], categoria: "", consulta: "farm tractor", altura: 3, onde: "direita" },
+  { id: "trator", nome: "Trator", palavras: ["trator", "tratores", "tractor"], categoria: "", consulta: "farm tractor", altura: 3, onde: "direita", substitui: ["carro"] },
   { id: "escavadeira", nome: "Escavadeira", palavras: ["escavadeira", "escavadeiras", "excavator"], categoria: "Construction and industrial", consulta: "excavator", altura: 3, onde: "direita" },
   { id: "turbina", nome: "Turbina eólica", palavras: ["turbina", "turbinas", "wind turbine"], categoria: "", consulta: "wind turbine", altura: 12, onde: "longe" },
   { id: "placa-solar", nome: "Placa solar", palavras: ["placa solar", "placas solares", "solar panel"], categoria: "", consulta: "solar panel", altura: 1.2, onde: "fundo" },

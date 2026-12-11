@@ -219,7 +219,7 @@ window.propDebug = () => PROPS_OBJS.map(({ nome, obj }) => {
 // de verdade (Xbot + cabeça branca), mantendo cenário, props e legendas.
 const SR = await makeStickRig(scene, './assets/rigs/Xbot.glb');
 SR.setInkRes(W, H);
-const BASE_RIG = { headCol: '#fbf7ef', headR: 0.34, bodyW: 0.82, headInk: 0, headInkClean: false, headBasic: true, capBack: true, inkPx: 0, headLift: 0.78, headFwd: 0.55, flatHead: true, bodyInk: 0, headShape: 'rround', roundBottom: true, limbK: 0.6, head: 'ball', face: () => {}, rick: true, shoe: '#111', sole: '#111', armCol: '#3a2418', legCol: '#2b2230', shoeCol: '#3a2b26', flatCloth: true, noodle: false, mitten: true };
+const BASE_RIG = { headCol: '#fbf7ef', headR: 0.3, bodyW: 0.82, headInk: 0, headInkClean: false, headBasic: true, capBack: true, inkPx: 0, headLift: 0.78, headFwd: 0.55, flatHead: true, bodyInk: 0, headShape: 'rround', roundBottom: true, limbK: 0.6, head: 'ball', face: () => {}, rick: true, shoe: '#111', sole: '#111', armCol: '#3a2418', legCol: '#2b2230', shoeCol: '#3a2b26', flatCloth: true, noodle: true, mitten: true };
 
 // O stickrig já traz guarda-roupa (terno, jaleco, avental, chapéus, óculos,
 // barba) e 7 clipes Mixamo. Mapeamos a ficha do storyboard para esse acervo
@@ -307,7 +307,7 @@ const atores3D = (lista, camera, f, S) => {
     root.visible = true;
     if (root.parent !== SET.grupo) SET.grupo.add(root);
     root.position.set(a.x, a.y || 0, a.z);
-    root.scale.setScalar((a.s || 1) * 1.12 * (rig.crianca ? 0.82 : 1));
+    root.scale.setScalar((a.s || 1) * 1.22 * (rig.crianca ? 0.82 : 1));
     root.rotation.set(0, Math.atan2(camera.position.x - a.x, camera.position.z - a.z), 0);
     root.rotation.z = a.roll || 0;
     let o = null; try { o = JSON.parse(a.key)[1]; } catch {}
@@ -337,10 +337,14 @@ const atores3D = (lista, camera, f, S) => {
       braco('Right', o && o.R);
     }
     SR.updateLimbs(rig);
-    const chave = `${o && o.boca ? 'fala|' : ''}${(o && o.expr) || 'neutro'}`;
+    const TM = window.TEMPOS;
+    const fr = TM && TM.frases ? TM.frases[S.frase] : null;
+    const tAgora = f / 30;
+    const falando = !!(fr && fr.palavras && fr.palavras.some((w) => tAgora >= w.s && tAgora < w.e));
+    const chave = `${o && (o.boca || falando) ? 'fala|' : ''}${(o && o.expr) || 'neutro'}`;
     if (rig._rosto !== chave) {
       rig._rosto = chave;
-      const tex = SR.faceTex(rosto((o && o.expr) || 'neutro', !!(o && o.boca)));
+      const tex = SR.faceTex(rosto((o && o.expr) || 'neutro', !!(o && o.boca) || falando));
       rig.faceMesh.material.map = tex;
       rig.faceMesh.material.needsUpdate = true;
     }
